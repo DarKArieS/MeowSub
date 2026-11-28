@@ -1,5 +1,8 @@
 package com.nekroz.meowsub.ui.editor
 
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -10,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -24,18 +28,32 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.sp
 import com.nekroz.meowsub.data.audio.WaveformPeaks
 import com.nekroz.meowsub.data.subtitle.SubtitleLine
 import com.nekroz.meowsub.data.subtitle.TimeFormat
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
+
+/** Slower releases just stop, as Android's own minimum fling velocity. */
+private val MIN_FLING_VELOCITY = 50.dp
+
+/**
+ * A fling starts at this fraction of the release speed, so it travels less far and stops sooner
+ * than a list would (1 = the platform's own feel).
+ */
+private const val FLING_VELOCITY_SCALE = 0.7f
 
 private val TICK_STEPS = longArrayOf(
     10, 20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000,
@@ -78,7 +96,7 @@ private class WaveBuffers {
 /**
  * Audio waveform with subtitle regions, after Aegisub's audio display.
  * - drag a marker handle of the selected line to retime it (snaps to the previous/next line)
- * - one-finger drag scrolls, pinch zooms the time axis
+ * - one-finger drag scrolls and flings on release, pinch zooms the time axis
  * - tap sets the play cursor and selects the line under it
  */
 @Composable
@@ -133,6 +151,9 @@ fun Waveform(
     val latestOnDrag by rememberUpdatedState(onMarkerDrag)
     val latestOnDragEnd by rememberUpdatedState(onMarkerDragEnd)
 
+    val scope = rememberCoroutineScope()
+    val decay = rememberSplineBasedDecay<Float>()
+
     Canvas(
         modifier
             .clipToBounds()
@@ -140,8 +161,13 @@ fun Waveform(
             .pointerInput(Unit) {
                 val hitRadius = 24.dp.toPx()
                 val snapRadius = 12.dp.toPx()
+                val minFlingVelocity = MIN_FLING_VELOCITY.toPx()
+                var flingJob: Job? = null
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // Touching the waveform stops a fling; that touch is not also a tap.
+                    val stoppedFling = flingJob?.isActive == true
+                    flingJob?.cancel()
                     val v = latestViewport
                     val marker = latestSelected?.let { hitMarker(down.position.x, it, v, hitRadius) }
 
@@ -170,10 +196,15 @@ fun Waveform(
                     var accumulated = 0f
                     var panning = false
                     var multiTouch = false
+                    val velocity = VelocityTracker().apply { addPointerInputChange(down) }
+                    var lastPointer = down.id
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
-                        if (pressed.isEmpty()) break
+                        if (pressed.isEmpty()) {
+                            event.changes.firstOrNull { it.id == lastPointer }?.let { velocity.addPointerInputChange(it) }
+                            break
+                        }
                         if (pressed.size >= 2) {
                             multiTouch = true
                             val zoom = event.calculateZoom()
@@ -182,6 +213,8 @@ fun Waveform(
                             if (zoom != 1f || pan.x != 0f) latestOnTransform(zoom, centroid.x, pan.x)
                             event.changes.forEach { it.consume() }
                         } else if (!multiTouch) {
+                            velocity.addPointerInputChange(pressed[0])
+                            lastPointer = pressed[0].id
                             val dx = pressed[0].positionChange().x
                             if (panning) {
                                 latestOnTransform(1f, 0f, dx)
@@ -195,7 +228,22 @@ fun Waveform(
                             if (panning) event.changes.forEach { it.consume() }
                         }
                     }
-                    if (!panning && !multiTouch) {
+                    if (panning && !multiTouch) {
+                        val max = viewConfiguration.maximumFlingVelocity
+                        val vx = velocity.calculateVelocity(Velocity(max, max)).x
+                        if (abs(vx) >= minFlingVelocity) {
+                            flingJob = scope.launch {
+                                // Keeps panning with the decaying speed, like a scrolling list.
+                                // At either end of the audio the view is clamped, so the rest of
+                                // the fling changes nothing.
+                                var last = 0f
+                                AnimationState(0f, vx * FLING_VELOCITY_SCALE).animateDecay(decay) {
+                                    latestOnTransform(1f, 0f, value - last)
+                                    last = value
+                                }
+                            }
+                        }
+                    } else if (!panning && !multiTouch && !stoppedFling) {
                         val vv = latestViewport
                         latestOnTap((vv.startMs + down.position.x * vv.msPerPx).roundToLong())
                     }
