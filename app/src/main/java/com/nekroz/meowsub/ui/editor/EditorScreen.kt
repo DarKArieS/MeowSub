@@ -123,6 +123,7 @@ fun EditorScreen(vm: EditorViewModel, snackbar: SnackbarHostState) {
         TranscribeSettingsDialog(
             initial = settings,
             loadedModel = transcription.loadedModel,
+            loadedAccelerator = transcription.loadedAccelerator,
             onPickedModel = vm::modelFileName,
             onConfirm = vm::saveTranscribeSettings,
             onDismiss = vm::closeTranscribeSettings,

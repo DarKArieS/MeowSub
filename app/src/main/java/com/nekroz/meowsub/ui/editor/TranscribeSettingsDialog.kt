@@ -47,6 +47,7 @@ import kotlin.math.roundToInt
 fun TranscribeSettingsDialog(
     initial: TranscribeSettings,
     loadedModel: String?,
+    loadedAccelerator: String?,
     onPickedModel: (Uri) -> String,
     onConfirm: (TranscribeSettings) -> Unit,
     onDismiss: () -> Unit,
@@ -79,9 +80,22 @@ fun TranscribeSettingsDialog(
                         }
                     }
                     Hint(
-                        if (loadedModel != null) stringResource(R.string.transcribe_model_loaded, loadedModel)
+                        if (loadedModel != null) stringResource(
+                            R.string.transcribe_model_loaded, loadedModel,
+                            loadedAccelerator?.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.transcribe_on_npu, it) }
+                                ?: stringResource(R.string.transcribe_on_cpu),
+                        )
                         else stringResource(R.string.transcribe_model_hint)
                     )
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.transcribe_use_npu))
+                        Hint(stringResource(R.string.transcribe_use_npu_hint))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = s.useNpu, onCheckedChange = { s = s.copy(useNpu = it) })
                 }
 
                 LanguageMenu(s.language) { s = s.copy(language = it) }

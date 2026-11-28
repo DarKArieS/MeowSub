@@ -103,7 +103,11 @@
     <string name="transcribe_no_model">尚未選擇模型</string>
     <string name="transcribe_choose_model">選擇…</string>
     <string name="transcribe_model_hint">建議 large-v3-turbo：準確度接近 large-v3，速度快很多。</string>
-    <string name="transcribe_model_loaded">目前已載入：%1$s</string>
+    <string name="transcribe_model_loaded">目前已載入：%1$s（%2$s）</string>
+    <string name="transcribe_on_npu">NPU %1$s</string>
+    <string name="transcribe_on_cpu">CPU</string>
+    <string name="transcribe_use_npu">使用 NPU 加速</string>
+    <string name="transcribe_use_npu_hint">Snapdragon 的 Hexagon NPU，沒有的手機自動改用 CPU。建議搭配 f16 或 q8_0 模型；q5 模型的運算大多仍在 CPU 上。</string>
     <string name="transcribe_language">語言</string>
     <string name="transcribe_threads">執行緒：%1$d</string>
     <string name="transcribe_threads_hint">一般設為大核心數；太多反而會變慢。</string>

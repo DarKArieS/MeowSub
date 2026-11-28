@@ -1,0 +1,2 @@
+# Applied with git apply to LF sources: keep the bytes as they are.
+*.patch -text

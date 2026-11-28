@@ -72,6 +72,8 @@ data class TranscriptionUi(
 ) {
     val running: Boolean get() = total > 0
     val loadedModel: String? get() = (model as? WhisperEngine.State.Loaded)?.name
+    /** NPU/GPU the loaded model runs on ("" = CPU), null when none is loaded. */
+    val loadedAccelerator: String? get() = (model as? WhisperEngine.State.Loaded)?.accelerator
     val loadingModel: String? get() = (model as? WhisperEngine.State.Loading)?.name
 }
 

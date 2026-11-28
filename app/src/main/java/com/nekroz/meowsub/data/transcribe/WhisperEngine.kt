@@ -30,13 +30,16 @@ class WhisperEngine(context: Context) {
     sealed interface State {
         data object Unloaded : State
         data class Loading(val name: String) : State
-        data class Loaded(val name: String) : State
+        /** [accelerator]: the NPU/GPU it runs on (e.g. "HTP0"), or "" for the CPU. */
+        data class Loaded(val name: String, val accelerator: String) : State
     }
 
-    private val resolver = context.applicationContext.contentResolver
+    private val appContext = context.applicationContext
+    private val resolver = appContext.contentResolver
     private val mutex = Mutex()
     private var ctx = 0L
     private var loadedUri: String? = null
+    private var loadedUseNpu = false
 
     private val _state = MutableStateFlow<State>(State.Unloaded)
     val state: StateFlow<State> = _state.asStateFlow()
@@ -48,7 +51,7 @@ class WhisperEngine(context: Context) {
      */
     suspend fun transcribe(samples: FloatArray, settings: TranscribeSettings): String = mutex.withLock {
         val uri = checkNotNull(settings.modelUri) { "No model selected" }
-        loadLocked(uri, settings.modelName ?: uri)
+        loadLocked(uri, settings.modelName ?: uri, settings.useNpu)
         val handle = ctx
         WhisperNative.resetAbort()
         coroutineScope {
@@ -80,20 +83,23 @@ class WhisperEngine(context: Context) {
     /** Frees the loaded model, waiting for a running transcription to end first. */
     suspend fun unload() = mutex.withLock { freeLocked() }
 
-    private suspend fun loadLocked(uri: String, name: String) {
-        if (ctx != 0L && loadedUri == uri) return
+    private suspend fun loadLocked(uri: String, name: String, useNpu: Boolean) {
+        if (ctx != 0L && loadedUri == uri && loadedUseNpu == useNpu) return
         freeLocked()
         _state.value = State.Loading(name)
         // Not cancellable: whisper.cpp can't stop mid-load, and the context must not leak.
+        var accelerator = ""
         val loaded = withContext(NonCancellable + Dispatchers.IO) {
+            if (useNpu) HexagonDsp.prepare(appContext)
             val start = System.nanoTime()
             val pfd = try {
                 resolver.openFileDescriptor(uri.toUri(), "r")
             } catch (e: Exception) {
                 null
             } ?: return@withContext 0L
-            WhisperNative.load(pfd.detachFd(), flashAttn = true).also {
-                Log.i(TAG, "Loaded $name in ${(System.nanoTime() - start) / 1_000_000} ms: ${WhisperNative.systemInfo()}")
+            WhisperNative.load(pfd.detachFd(), flashAttn = true, useGpu = useNpu).also {
+                accelerator = WhisperNative.accelerator()
+                Log.i(TAG, "Loaded $name on ${accelerator.ifEmpty { "CPU" }} in ${(System.nanoTime() - start) / 1_000_000} ms: ${WhisperNative.systemInfo()}")
             }
         }
         if (loaded == 0L) {
@@ -102,7 +108,8 @@ class WhisperEngine(context: Context) {
         }
         ctx = loaded
         loadedUri = uri
-        _state.value = State.Loaded(name)
+        loadedUseNpu = useNpu
+        _state.value = State.Loaded(name, accelerator)
         currentCoroutineContext().ensureActive()
     }
 

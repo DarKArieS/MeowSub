@@ -20,6 +20,8 @@ data class TranscribeSettings(
     val paddingMs: Int = 0,
     /** Initial prompt: steers style, e.g. script (traditional / simplified) and punctuation. */
     val prompt: String = "",
+    /** Run the model on the NPU (Snapdragon Hexagon) when the device has one. */
+    val useNpu: Boolean = true,
 ) {
     /** Encoder context for a clip of [sampleCount] 16 kHz samples (0 = the full window). */
     fun audioCtx(sampleCount: Int): Int {
@@ -61,6 +63,7 @@ class TranscribeSettingsStore(context: Context) {
             fitContextToClip = prefs.getBoolean(KEY_FIT_CONTEXT, d.fitContextToClip),
             paddingMs = prefs.getInt(KEY_PADDING, d.paddingMs).coerceIn(0, TranscribeSettings.MAX_PADDING_MS),
             prompt = prefs.getString(KEY_PROMPT, d.prompt).orEmpty(),
+            useNpu = prefs.getBoolean(KEY_USE_NPU, d.useNpu),
         )
     }
 
@@ -74,6 +77,7 @@ class TranscribeSettingsStore(context: Context) {
             putBoolean(KEY_FIT_CONTEXT, s.fitContextToClip)
             putInt(KEY_PADDING, s.paddingMs)
             putString(KEY_PROMPT, s.prompt)
+            putBoolean(KEY_USE_NPU, s.useNpu)
         }
     }
 
@@ -86,5 +90,6 @@ class TranscribeSettingsStore(context: Context) {
         const val KEY_FIT_CONTEXT = "fitContext"
         const val KEY_PADDING = "paddingMs"
         const val KEY_PROMPT = "prompt"
+        const val KEY_USE_NPU = "useNpu"
     }
 }

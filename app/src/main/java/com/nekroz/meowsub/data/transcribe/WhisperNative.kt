@@ -6,8 +6,17 @@ internal object WhisperNative {
         System.loadLibrary("meowsub_whisper")
     }
 
-    /** Loads a ggml model from [fd], taking ownership of it. Returns a context, or 0 on failure. */
-    external fun load(fd: Int, flashAttn: Boolean): Long
+    /** Where the Hexagon DSP loader looks for its libraries; call before the first [load]. */
+    external fun setDspLibraryPath(dir: String)
+
+    /**
+     * Loads a ggml model from [fd], taking ownership of it, on the NPU/GPU if [useGpu] and one is
+     * available (falling back to the CPU). Returns a context, or 0 on failure.
+     */
+    external fun load(fd: Int, flashAttn: Boolean, useGpu: Boolean): Long
+
+    /** Accelerator the last successful [load] uses (e.g. "HTP0"), or "" for the CPU. */
+    external fun accelerator(): String
 
     external fun free(ctx: Long)
 

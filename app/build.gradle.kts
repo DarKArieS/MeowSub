@@ -31,6 +31,14 @@ android {
         }
     }
 
+    // Hexagon NPU library from scripts/build-hexagon.sh (absent = CPU-only build); the app
+    // copies it out of the APK at run time for the DSP loader (see HexagonDsp).
+    sourceSets {
+        getByName("main") {
+            assets.directories.add("hexagon/assets")
+        }
+    }
+
     buildTypes {
         release {
             optimization {

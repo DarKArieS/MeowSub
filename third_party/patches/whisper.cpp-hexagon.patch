@@ -1,0 +1,304 @@
+diff --git a/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+index 45459447..67d86da2 100644
+--- a/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -7092,7 +7092,7 @@ static htp_op_code op_remap_to_htp(const ggml_tensor * t) {
+         case GGML_OP_UNARY:
+             switch (ggml_get_unary_op(t)) {
+                 case GGML_UNARY_OP_SILU:       return HTP_OP_UNARY_SILU;
+-                case GGML_UNARY_OP_GELU:       return HTP_OP_UNARY_GELU;
++                case GGML_UNARY_OP_GELU:       return HTP_OP_UNARY_GELU_TANH;
+                 case GGML_UNARY_OP_GELU_QUICK: return HTP_OP_UNARY_GELU;
+                 case GGML_UNARY_OP_GELU_ERF:   return HTP_OP_UNARY_GELU_ERF;
+                 case GGML_UNARY_OP_SIGMOID:    return HTP_OP_UNARY_SIGMOID;
+diff --git a/ggml/src/ggml-hexagon/htp/act-ops.c b/ggml/src/ggml-hexagon/htp/act-ops.c
+index 59a0575c..4e50a859 100644
+--- a/ggml/src/ggml-hexagon/htp/act-ops.c
++++ b/ggml/src/ggml-hexagon/htp/act-ops.c
+@@ -220,53 +220,6 @@ static void swiglu_clamp_f32(const float * restrict src0,
+ static const float GELU_COEF_A     = 0.044715f;
+ static const float SQRT_2_OVER_PI  = 0.79788456080286535587989211986876f;
+ 
+-static inline HVX_Vector hvx_vec_fast_sigmoid_f32_2it(HVX_Vector v) {
+-    v = Q6_Vqf32_vmpy_VsfVsf(v, Q6_V_vsplat_R(FAST_SIGMOID_LOG2F));
+-    v = Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(v), Q6_V_vsplat_R(FAST_SIGMOID_C3));
+-
+-    HVX_Vector in_int = hvx_vec_truncate_f32(Q6_Vsf_equals_Vqf32(v));
+-    HVX_Vector x      = Q6_Vqf32_vsub_Vqf32Vsf(v, Q6_Vsf_equals_Vw(in_int));
+-    HVX_Vector xx     = Q6_Vqf32_vmpy_Vqf32Vqf32(x, x);
+-
+-    HVX_Vector v1 = Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(xx), Q6_V_vsplat_R(FAST_SIGMOID_C2));
+-    v1            = Q6_Vqf32_vadd_Vqf32Vsf(v1, Q6_V_vsplat_R(FAST_SIGMOID_LOG2F));
+-
+-    HVX_Vector v2 = Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(x), Q6_V_vsplat_R(FAST_SIGMOID_C1));
+-    v2            = Q6_Vqf32_vmpy_Vqf32Vqf32(v2, xx);
+-    v2            = Q6_Vqf32_vadd_Vqf32Vqf32(v2, x);
+-
+-    HVX_Vector v3 = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vqf32(v2, v1));
+-    v3            = Q6_Vw_vaslacc_VwVwR(v3, in_int, 24);
+-
+-    HVX_Vector v4 = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_Vqf32Vqf32(v2, v1));
+-    HVX_Vector v5 = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_VsfVsf(v3, v4));
+-
+-    // Newton-Raphson with 2 iterations
+-    HVX_Vector two_sf = hvx_vec_splat_f32(2.0f);
+-    HVX_Vector i_sf   = Q6_Vw_vsub_VwVw(Q6_V_vsplat_R(0x7EEEEBB3), v5);
+-    HVX_Vector r_qf   = Q6_Vqf32_vmpy_VsfVsf(
+-        i_sf, Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_VsfVsf(two_sf, Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(i_sf, v5)))));
+-    r_qf = Q6_Vqf32_vmpy_Vqf32Vqf32(
+-        r_qf, Q6_Vqf32_vsub_VsfVsf(two_sf, Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(r_qf), v5))));
+-    HVX_Vector res = Q6_Vsf_equals_Vqf32(r_qf);
+-
+-    res = Q6_Vqf32_vmpy_VsfVsf(v3, res);
+-
+-    return Q6_Vsf_equals_Vqf32(res);
+-}
+-
+-static inline HVX_Vector hvx_vec_fast_sigmoid_f32_guard_2it(HVX_Vector v,
+-                                                            HVX_Vector one,
+-                                                            HVX_Vector max_exp,
+-                                                            HVX_Vector min_exp) {
+-    const HVX_VectorPred pred_max = Q6_Q_vcmp_gt_VsfVsf(max_exp, v);
+-    const HVX_VectorPred pred_min = Q6_Q_vcmp_gt_VsfVsf(v, min_exp);
+-
+-    HVX_Vector out = hvx_vec_fast_sigmoid_f32_2it(v);
+-    out            = Q6_V_vmux_QVV(pred_max, out, one);
+-    return Q6_V_vmux_QVV(pred_min, out, Q6_V_vzero());
+-}
+-
+ static inline void hvx_geglu_f32_aa(uint8_t * restrict dst, const uint8_t * restrict src0, const uint8_t * restrict src1, uint32_t n) {
+     assert((unsigned long) dst  % 128 == 0);
+     assert((unsigned long) src0 % 128 == 0);
+diff --git a/ggml/src/ggml-hexagon/htp/htp-ops.h b/ggml/src/ggml-hexagon/htp/htp-ops.h
+index a6a3bb85..1fa93016 100644
+--- a/ggml/src/ggml-hexagon/htp/htp-ops.h
++++ b/ggml/src/ggml-hexagon/htp/htp-ops.h
+@@ -115,6 +115,7 @@ enum htp_op_code {
+     HTP_OP_ARGMAX,
+     HTP_OP_UNARY_GELU_ERF,
+     HTP_OP_GLU_GEGLU_ERF,
++    HTP_OP_UNARY_GELU_TANH,
+ 
+     HTP_OP_INVALID
+ };
+diff --git a/ggml/src/ggml-hexagon/htp/hvx-sigmoid.h b/ggml/src/ggml-hexagon/htp/hvx-sigmoid.h
+index b7c2d740..e9ebdf58 100644
+--- a/ggml/src/ggml-hexagon/htp/hvx-sigmoid.h
++++ b/ggml/src/ggml-hexagon/htp/hvx-sigmoid.h
+@@ -232,4 +232,89 @@ static inline void hvx_tanh_f16_aa(uint8_t * restrict dst, const uint8_t * restr
+     hvx_tanh_f16_loop_body(HVX_Vector, HVX_Vector, hvx_vec_store_a);
+ }
+ 
++// Sigmoid with two Newton-Raphson steps for the reciprocal: more accurate than the above.
++static inline HVX_Vector hvx_vec_fast_sigmoid_f32_2it(HVX_Vector v) {
++    v = Q6_Vqf32_vmpy_VsfVsf(v, Q6_V_vsplat_R(FAST_SIGMOID_LOG2F));
++    v = Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(v), Q6_V_vsplat_R(FAST_SIGMOID_C3));
++
++    HVX_Vector in_int = hvx_vec_truncate_f32(Q6_Vsf_equals_Vqf32(v));
++    HVX_Vector x      = Q6_Vqf32_vsub_Vqf32Vsf(v, Q6_Vsf_equals_Vw(in_int));
++    HVX_Vector xx     = Q6_Vqf32_vmpy_Vqf32Vqf32(x, x);
++
++    HVX_Vector v1 = Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(xx), Q6_V_vsplat_R(FAST_SIGMOID_C2));
++    v1            = Q6_Vqf32_vadd_Vqf32Vsf(v1, Q6_V_vsplat_R(FAST_SIGMOID_LOG2F));
++
++    HVX_Vector v2 = Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(x), Q6_V_vsplat_R(FAST_SIGMOID_C1));
++    v2            = Q6_Vqf32_vmpy_Vqf32Vqf32(v2, xx);
++    v2            = Q6_Vqf32_vadd_Vqf32Vqf32(v2, x);
++
++    HVX_Vector v3 = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vqf32(v2, v1));
++    v3            = Q6_Vw_vaslacc_VwVwR(v3, in_int, 24);
++
++    HVX_Vector v4 = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_Vqf32Vqf32(v2, v1));
++    HVX_Vector v5 = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_VsfVsf(v3, v4));
++
++    // Newton-Raphson with 2 iterations
++    HVX_Vector two_sf = hvx_vec_splat_f32(2.0f);
++    HVX_Vector i_sf   = Q6_Vw_vsub_VwVw(Q6_V_vsplat_R(0x7EEEEBB3), v5);
++    HVX_Vector r_qf   = Q6_Vqf32_vmpy_VsfVsf(
++        i_sf, Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_VsfVsf(two_sf, Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(i_sf, v5)))));
++    r_qf = Q6_Vqf32_vmpy_Vqf32Vqf32(
++        r_qf, Q6_Vqf32_vsub_VsfVsf(two_sf, Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(r_qf), v5))));
++    HVX_Vector res = Q6_Vsf_equals_Vqf32(r_qf);
++
++    res = Q6_Vqf32_vmpy_VsfVsf(v3, res);
++
++    return Q6_Vsf_equals_Vqf32(res);
++}
++
++static inline HVX_Vector hvx_vec_fast_sigmoid_f32_guard_2it(HVX_Vector v,
++                                                            HVX_Vector one,
++                                                            HVX_Vector max_exp,
++                                                            HVX_Vector min_exp) {
++    const HVX_VectorPred pred_max = Q6_Q_vcmp_gt_VsfVsf(max_exp, v);
++    const HVX_VectorPred pred_min = Q6_Q_vcmp_gt_VsfVsf(v, min_exp);
++
++    HVX_Vector out = hvx_vec_fast_sigmoid_f32_2it(v);
++    out            = Q6_V_vmux_QVV(pred_max, out, one);
++    return Q6_V_vmux_QVV(pred_min, out, Q6_V_vzero());
++}
++
++// gelu(x) = 0.5*x*(1 + tanh(sqrt(2/pi)*(x + 0.044715*x^3))) = x * sigmoid(2*sqrt(2/pi)*x*(1 + 0.044715*x^2)),
++// the tanh approximation GGML_UNARY_OP_GELU computes on the CPU.
++static inline HVX_Vector hvx_vec_gelu_tanh_f32(HVX_Vector x) {
++    const HVX_Vector c0      = hvx_vec_splat_f32(2.0f * 0.79788456080286535588f);
++    const HVX_Vector c1      = hvx_vec_splat_f32(2.0f * 0.79788456080286535588f * 0.044715f);
++    const HVX_Vector one     = hvx_vec_splat_f32(1.0f);
++    const HVX_Vector max_exp = hvx_vec_splat_f32(87.0f);
++    const HVX_Vector min_exp = hvx_vec_splat_f32(-87.0f);
++
++    HVX_Vector x2 = hvx_vec_mul_f32_f32(x, x);
++    HVX_Vector z  = hvx_vec_mul_f32_f32(x, hvx_vec_add_f32_f32(hvx_vec_mul_f32_f32(x2, c1), c0));
++    return hvx_vec_mul_f32_f32(x, hvx_vec_fast_sigmoid_f32_guard_2it(z, one, max_exp, min_exp));
++}
++
++static inline void hvx_gelu_tanh_f32_aa(uint8_t * restrict dst, const uint8_t * restrict src, uint32_t n) {
++    assert((unsigned long) dst % 128 == 0);
++    assert((unsigned long) src % 128 == 0);
++
++    HVX_Vector * restrict vdst = (HVX_Vector *) dst;
++    HVX_Vector * restrict vsrc = (HVX_Vector *) src;
++
++    const uint32_t epv  = 128 / sizeof(float);
++    const uint32_t nvec = n / epv;
++    const uint32_t nloe = n % epv;
++
++    uint32_t i = 0;
++
++    _Pragma("unroll(4)")
++    for (; i < nvec; i++) {
++        vdst[i] = hvx_vec_gelu_tanh_f32(vsrc[i]);
++    }
++    if (nloe) {
++        HVX_Vector v = hvx_vec_gelu_tanh_f32(vsrc[i]);
++        hvx_vec_store_a((void *) &vdst[i], nloe * sizeof(float), v);
++    }
++}
++
+ #endif /* HVX_SIGMOID_H */
+diff --git a/ggml/src/ggml-hexagon/htp/main.c b/ggml/src/ggml-hexagon/htp/main.c
+index fcb0a720..0f13affd 100644
+--- a/ggml/src/ggml-hexagon/htp/main.c
++++ b/ggml/src/ggml-hexagon/htp/main.c
+@@ -852,6 +852,7 @@ static int execute_op(struct htp_ops_context * octx) {
+         case HTP_OP_UNARY_SILU:
+         case HTP_OP_UNARY_GELU:
+         case HTP_OP_UNARY_GELU_ERF:
++        case HTP_OP_UNARY_GELU_TANH:
+         case HTP_OP_UNARY_NEG:
+         case HTP_OP_UNARY_EXP:
+         case HTP_OP_UNARY_TANH:
+diff --git a/ggml/src/ggml-hexagon/htp/unary-ops.c b/ggml/src/ggml-hexagon/htp/unary-ops.c
+index b63fd4c2..c99deb64 100644
+--- a/ggml/src/ggml-hexagon/htp/unary-ops.c
++++ b/ggml/src/ggml-hexagon/htp/unary-ops.c
+@@ -528,6 +528,20 @@ static void gelu_erf_f32(const void * restrict src,
+     }
+ }
+ 
++static void gelu_tanh_f32(const void * restrict src,
++                          void * restrict dst,
++                          const uint32_t num_rows,
++                          const struct htp_unary_context * uctx) {
++    htp_unary_op_preamble;
++
++    for (uint32_t ir = 0; ir < num_rows; ir++) {
++        const uint8_t * restrict src_local = (const uint8_t *) src + (ir * src0_row_size_aligned);
++        uint8_t * restrict dst_local       = (uint8_t *) dst + (ir * dst_row_size_aligned);
++
++        hvx_gelu_tanh_f32_aa(dst_local, src_local, ne0);
++    }
++}
++
+ static void tri_f32(const void * restrict src,
+                     void * restrict dst,
+                     const uint32_t num_rows,
+@@ -784,6 +798,11 @@ static void tile_gelu_erf_f32(void * restrict dst, const void * restrict src, ui
+     hvx_gelu_erf_f32_aa((uint8_t *) dst, (const uint8_t *) src, tw);
+ }
+ 
++static void tile_gelu_tanh_f32(void * restrict dst, const void * restrict src, uint32_t tw, const struct htp_unary_context * uctx) {
++    (void) uctx;
++    hvx_gelu_tanh_f32_aa((uint8_t *) dst, (const uint8_t *) src, tw);
++}
++
+ static void tile_softplus_f32(void * restrict dst, const void * restrict src, uint32_t tw, const struct htp_unary_context * uctx) {
+     (void) uctx;
+     const float * restrict sf = (const float *) src;
+@@ -1534,6 +1553,7 @@ static int execute_op_unary(struct htp_ops_context * octx) {
+         case HTP_OP_UNARY_SILU:      op_type = "silu-f32";                                   break;
+         case HTP_OP_UNARY_GELU:      op_type = "gelu-f32";                                   break;
+         case HTP_OP_UNARY_GELU_ERF:  op_type = "gelu-erf-f32";                               break;
++        case HTP_OP_UNARY_GELU_TANH: op_type = "gelu-tanh-f32";                              break;
+         case HTP_OP_UNARY_SOFTPLUS:  op_type = "softplus-f32";                               break;
+         case HTP_OP_UNARY_TANH:      op_type = "tanh-f32";                                   break;
+         case HTP_OP_UNARY_ABS:       op_type = is_f16 ? "abs-f16"      : "abs-f32";          break;
+@@ -1685,6 +1705,7 @@ static int execute_op_unary(struct htp_ops_context * octx) {
+             case HTP_OP_UNARY_SILU:      compute_func = (void *) tile_silu_f32;           break;
+             case HTP_OP_UNARY_GELU:      compute_func = (void *) tile_gelu_f32;           break;
+             case HTP_OP_UNARY_GELU_ERF:  compute_func = (void *) tile_gelu_erf_f32;       break;
++            case HTP_OP_UNARY_GELU_TANH: compute_func = (void *) tile_gelu_tanh_f32;      break;
+             case HTP_OP_UNARY_SOFTPLUS:  compute_func = (void *) tile_softplus_f32;       break;
+             case HTP_OP_UNARY_TANH:      compute_func = (void *) tile_tanh_f32;           break;
+             case HTP_OP_UNARY_ABS:       compute_func = (void *) tile_abs_f32;            break;
+@@ -1732,6 +1753,7 @@ static int execute_op_unary(struct htp_ops_context * octx) {
+             case HTP_OP_UNARY_SILU:      compute_func = (void *) silu_f32;                break;
+             case HTP_OP_UNARY_GELU:      compute_func = (void *) gelu_f32;                break;
+             case HTP_OP_UNARY_GELU_ERF:  compute_func = (void *) gelu_erf_f32;            break;
++            case HTP_OP_UNARY_GELU_TANH: compute_func = (void *) gelu_tanh_f32;           break;
+             case HTP_OP_UNARY_SOFTPLUS:  compute_func = (void *) softplus_f32;            break;
+             case HTP_OP_UNARY_TANH:      compute_func = (void *) tanh_f32;                break;
+             case HTP_OP_UNARY_ABS:       compute_func = (void *) abs_f32;                 break;
+diff --git a/ggml/src/ggml-hexagon/htp/unary-ops.h b/ggml/src/ggml-hexagon/htp/unary-ops.h
+index 7b73cf10..e950711d 100644
+--- a/ggml/src/ggml-hexagon/htp/unary-ops.h
++++ b/ggml/src/ggml-hexagon/htp/unary-ops.h
+@@ -55,6 +55,7 @@ static inline bool htp_op_is_unary(uint32_t opcode) {
+         case HTP_OP_UNARY_SILU:
+         case HTP_OP_UNARY_GELU:
+         case HTP_OP_UNARY_GELU_ERF:
++        case HTP_OP_UNARY_GELU_TANH:
+         case HTP_OP_UNARY_SOFTPLUS:
+         case HTP_OP_UNARY_TANH:
+         case HTP_OP_UNARY_ABS:
+diff --git a/src/whisper.cpp b/src/whisper.cpp
+index 1675f33a..cba5c1c9 100644
+--- a/src/whisper.cpp
++++ b/src/whisper.cpp
+@@ -2181,8 +2181,9 @@ static struct ggml_cgraph * whisper_build_graph_encoder(
+                         0, 2, 1, 3);
+ 
+             if (wctx.params.flash_attn) {
+-                ggml_build_forward_expand(gf, ggml_cpy(ctx0, Kcur, ggml_view_1d(ctx0, kv_pad.k, n_ctx*n_state, 0)));
+-                ggml_build_forward_expand(gf, ggml_cpy(ctx0, Vcur, ggml_view_1d(ctx0, kv_pad.v, n_ctx*n_state, 0)));
++                // same-shape views: backends that can't convert and reshape in one copy (Hexagon) can still run these
++                ggml_build_forward_expand(gf, ggml_cpy(ctx0, Kcur, ggml_view_2d(ctx0, kv_pad.k, n_state, n_ctx, ggml_element_size(kv_pad.k)*n_state, 0)));
++                ggml_build_forward_expand(gf, ggml_cpy(ctx0, Vcur, ggml_view_2d(ctx0, kv_pad.v, n_state, n_ctx, ggml_element_size(kv_pad.v)*n_state, 0)));
+ 
+                 struct ggml_tensor * K =
+                     ggml_view_3d(ctx0, kv_pad.k,
+@@ -2362,10 +2363,10 @@ static struct ggml_cgraph * whisper_build_graph_cross(
+         struct ggml_tensor * v;
+ 
+         if (wctx.params.flash_attn) {
+-            k = ggml_view_1d(ctx0, wstate.kv_cross.k, n_state*n_ctx,
++            k = ggml_view_2d(ctx0, wstate.kv_cross.k, n_state, n_ctx, ggml_element_size(wstate.kv_cross.k)*n_state,
+                     (ggml_element_size(wstate.kv_cross.k)*n_state)*(il*n_ctx_pad));
+ 
+-            v = ggml_view_1d(ctx0, wstate.kv_cross.v, n_state*n_ctx,
++            v = ggml_view_2d(ctx0, wstate.kv_cross.v, n_state, n_ctx, ggml_element_size(wstate.kv_cross.v)*n_state,
+                     (ggml_element_size(wstate.kv_cross.v)*n_state)*(il*n_ctx_pad));
+         } else {
+             Vcross = ggml_transpose(ctx0, ggml_reshape_2d(ctx0, Vcross, n_state, n_ctx));
+@@ -2633,10 +2634,10 @@ static struct ggml_cgraph * whisper_build_graph_decoder(
+                 struct ggml_tensor * v;
+ 
+                 if (wctx.params.flash_attn) {
+-                    k = ggml_view_1d(ctx0, kv_self.k, n_tokens*n_state,
++                    k = ggml_view_2d(ctx0, kv_self.k, n_state, n_tokens, ggml_element_size(kv_self.k)*n_state,
+                             (ggml_element_size(kv_self.k)*n_state)*(il*n_ctx + kv_head));
+ 
+-                    v = ggml_view_1d(ctx0, kv_self.v, n_tokens*n_state,
++                    v = ggml_view_2d(ctx0, kv_self.v, n_state, n_tokens, ggml_element_size(kv_self.v)*n_state,
+                             (ggml_element_size(kv_self.v)*n_state)*(il*n_ctx + kv_head));
+                 } else {
+                     Vcur = ggml_transpose(ctx0, ggml_reshape_2d(ctx0, Vcur, n_state, n_tokens));
