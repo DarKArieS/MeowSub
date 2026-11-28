@@ -813,8 +813,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Transcribes the ticked lines, or else the active one, into the text being edited, loading
-     * the model first if needed. A run is one undo step; lines with no speech keep their text.
+     * Transcribes the ticked lines, or else the active one, loading the model first if needed.
+     * The text goes to the original when there is one (it is what was spoken), whichever file is
+     * being edited; otherwise to the only file. A run is one undo step; lines with no speech
+     * keep their text.
      */
     fun transcribe() {
         if (transcribeJob?.isActive == true) return
@@ -828,7 +830,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             openTranscribeSettings()
             return
         }
-        val track = s.track
+        val track = if (s.bilingual) Track.ORIGINAL else Track.TRANSLATION
         val run = ++transcribeRun
         val key = "transcribe:$run"
         history.breakCoalescing()
