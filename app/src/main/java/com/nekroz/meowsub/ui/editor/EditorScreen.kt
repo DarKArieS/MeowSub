@@ -279,7 +279,7 @@ private fun editorActions(
     val hasSel = ui.selected != null
     val ready = !ui.loading
     fun a(action: ToolbarAction, enabled: Boolean, busy: Boolean = false, onClick: () -> Unit) =
-        action to BarAction(action.icon(), action.label(), enabled, busy, onClick = onClick)
+        action to BarAction(action.icon(), action.label(ui.bilingual), enabled, busy, onClick = onClick)
     return mapOf(
         a(ToolbarAction.UNDO, ui.canUndo, onClick = vm::undo),
         a(ToolbarAction.REDO, ui.canRedo, onClick = vm::redo),
@@ -446,7 +446,7 @@ private fun SelectionTopBar(
             ToolbarAction.PASTE -> vm::paste
             else -> vm::deleteSelected
         }
-        return BarAction(action.icon(), action.label(), onClick = onClick)
+        return BarAction(action.icon(), action.label(ui.bilingual), onClick = onClick)
     }
     val items = toolbar.filter { it.action.inSelectionMode }
     val selectAll = BarAction(

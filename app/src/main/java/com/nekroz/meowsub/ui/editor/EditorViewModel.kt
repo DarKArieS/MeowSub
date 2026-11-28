@@ -526,9 +526,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         // Android 13+ shows its own "copied" confirmation, so no snackbar here.
     }
 
-    /** Copies just the subtitle text of the ticked lines (or the active line). */
+    /**
+     * Copies just the subtitle text of the ticked lines (or the active line): the original's
+     * text when there is one, whichever file is being edited; otherwise the only file's.
+     */
     fun copyPlainText() {
-        val lines = targetsForClipboard()
+        val s = _ui.value
+        val lines = s.targetLines.forTrack(if (s.bilingual) Track.ORIGINAL else Track.TRANSLATION)
         if (lines.isEmpty()) return
         clipboard.copyPlainText(lines)
     }

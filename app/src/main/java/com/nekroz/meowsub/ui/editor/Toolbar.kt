@@ -134,6 +134,14 @@ fun ToolbarAction.label(): Int = when (this) {
     ToolbarAction.UNLOAD_MODEL -> R.string.action_unload_model
 }
 
+/**
+ * The label shown on the bars, which can say more than [label] about the open file: with an
+ * original, copying plain text takes the original's text, so the label says so.
+ */
+@StringRes
+fun ToolbarAction.label(bilingual: Boolean): Int =
+    if (this == ToolbarAction.COPY_TEXT && bilingual) R.string.action_copy_original_text else label()
+
 private val ActionSlot = 48.dp
 private val FadeWidth = 24.dp
 

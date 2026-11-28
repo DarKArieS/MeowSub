@@ -39,6 +39,7 @@
     <string name="action_save">儲存</string>
     <string name="action_copy">複製字幕</string>
     <string name="action_copy_text">複製純文字</string>
+    <string name="action_copy_original_text">複製原文純文字</string>
     <string name="action_cut">剪下字幕</string>
     <string name="action_paste">貼上字幕（保留原時間）</string>
     <string name="action_select_all">全選</string>
