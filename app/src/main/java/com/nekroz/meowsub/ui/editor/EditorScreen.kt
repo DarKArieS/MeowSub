@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,7 +25,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -33,8 +39,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Height
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -52,6 +57,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -69,6 +75,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -79,6 +86,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -87,11 +95,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -159,7 +170,9 @@ fun EditorScreen(vm: EditorViewModel, snackbar: SnackbarHostState) {
             val maxWave = (maxHeight - MIN_HEIGHT_BELOW_WAVEFORM).coerceAtLeast(minWave)
             val shownWave = (if (waveHeightDp > 0f) waveHeightDp.dp else maxHeight * 0.4f).coerceIn(minWave, maxWave)
             Column(Modifier.fillMaxSize()) {
-                WaveformPanel(vm, ui, Modifier.fillMaxWidth().height(shownWave))
+                WaveformPanel(vm, ui, Modifier
+                    .fillMaxWidth()
+                    .height(shownWave))
                 ResizeHandle(
                     onDrag = { deltaPx ->
                         val base = if (waveHeightDp > 0f) waveHeightDp.dp else shownWave
@@ -187,8 +200,7 @@ fun EditorScreen(vm: EditorViewModel, snackbar: SnackbarHostState) {
                     onSetEndAtCursor = vm::setEndAtCursor,
                     onText = vm::updateText,
                     onClearText = vm::clearText,
-                    onPrevious = vm::selectPrevious,
-                    onNext = vm::selectNext,
+                    onCopyText = vm::copyLineText,
                 )
                 HorizontalDivider()
                 SubtitleList(
@@ -201,7 +213,9 @@ fun EditorScreen(vm: EditorViewModel, snackbar: SnackbarHostState) {
                     onClick = { if (ui.selectionMode) vm.toggleChecked(it) else vm.onLineClick(it) },
                     onLongClick = { if (ui.selectionMode) vm.toggleChecked(it) else vm.startSelection(it) },
                     onDoubleClick = { if (!ui.selectionMode) vm.playSelection() },
-                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
                 )
             }
         }
@@ -497,19 +511,25 @@ private fun WaveformPanel(vm: EditorViewModel, ui: EditorUiState, modifier: Modi
         )
         when (audio) {
             is AudioStatus.Loading -> Surface(
-                modifier = Modifier.align(Alignment.Center).padding(16.dp),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(16.dp),
                 shape = MaterialTheme.shapes.medium,
                 tonalElevation = 3.dp,
                 shadowElevation = 2.dp,
             ) {
-                Column(Modifier.padding(16.dp).width(240.dp)) {
+                Column(Modifier
+                    .padding(16.dp)
+                    .width(240.dp)) {
                     Text(
                         stringResource(R.string.audio_loading, "${(audio.progress * 100).toInt()}%"),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     LinearProgressIndicator(
                         progress = { audio.progress },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
                     )
                 }
             }
@@ -586,7 +606,9 @@ private fun PlaybackBar(vm: EditorViewModel, audioReady: Boolean, track: Track?)
                     { Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
                 } else null,
             )
-            VerticalDivider(Modifier.padding(horizontal = 8.dp).size(width = 1.dp, height = 24.dp))
+            VerticalDivider(Modifier
+                .padding(horizontal = 8.dp)
+                .size(width = 1.dp, height = 24.dp))
             LabeledSlider(Icons.AutoMirrored.Filled.VolumeUp, R.string.volume, volume, vm::setVolume, sliderModifier, sliderWidth)
             LabeledSlider(
                 Icons.Filled.Height, R.string.amplitude,
@@ -669,13 +691,14 @@ private fun LineEditor(
     onSetEndAtCursor: () -> Unit,
     onText: (Long, String) -> Unit,
     onClearText: (Long) -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
+    onCopyText: (String) -> Unit,
 ) {
     if (line == null) {
         Text(
             stringResource(R.string.no_selection),
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -692,24 +715,34 @@ private fun LineEditor(
         stringResource(if (t == Track.TRANSLATION) R.string.track_translation else R.string.track_original)
     }
 
-    val times = @Composable {
-        TimeField(
-            label = stringResource(R.string.field_start),
-            valueMs = line.startMs,
-            onCommit = { onStart(line.id, it) },
-            onUseCursor = onSetStartAtCursor,
-            useCursorLabel = stringResource(R.string.set_start_at_cursor),
-        )
-        TimeField(
-            label = stringResource(R.string.field_end_with_duration, "%.3f".format(line.durationMs / 1000.0)),
-            valueMs = line.endMs,
-            onCommit = { onEnd(line.id, it) },
-            onUseCursor = onSetEndAtCursor,
-            useCursorLabel = stringResource(R.string.set_end_at_cursor),
-        )
-    }
-    val text = @Composable { modifier: Modifier ->
-        OutlinedTextField(
+    // Two rows: start and end stacked on the left, the text field beside them spanning both.
+    val rowHeight = timeFieldHeight()
+    val spacing = 2.dp
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+            TimeField(
+                label = stringResource(R.string.field_start),
+                valueMs = line.startMs,
+                onCommit = { onStart(line.id, it) },
+                onUseCursor = onSetStartAtCursor,
+                useCursorLabel = stringResource(R.string.set_start_at_cursor),
+                modifier = Modifier.height(rowHeight),
+            )
+            TimeField(
+                label = stringResource(R.string.field_end_with_duration, "%.3f".format(line.durationMs / 1000.0)),
+                valueMs = line.endMs,
+                onCommit = { onEnd(line.id, it) },
+                onUseCursor = onSetEndAtCursor,
+                useCursorLabel = stringResource(R.string.set_end_at_cursor),
+                modifier = Modifier.height(rowHeight),
+            )
+        }
+        CompactOutlinedTextField(
             value = tfv,
             onValueChange = {
                 tfv = it
@@ -717,58 +750,120 @@ private fun LineEditor(
             },
             label = { Text(if (bilingual) trackLabel(track) else stringResource(R.string.field_text)) },
             trailingIcon = {
-                IconButton(onClick = { onClearText(line.id) }, enabled = tfv.text.isNotEmpty()) {
-                    Icon(Icons.Filled.Cancel, stringResource(R.string.action_clear_text))
+                // The trailing slot centres its content, so fill its height to sit at the bottom.
+                Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.Bottom) {
+                    IconButton(onClick = { onCopyText(tfv.text) }, enabled = tfv.text.isNotEmpty()) {
+                        Icon(Icons.Filled.ContentCopy, stringResource(R.string.action_copy_line_text))
+                    }
+                    IconButton(onClick = { onClearText(line.id) }, enabled = tfv.text.isNotEmpty()) {
+                        Icon(Icons.Filled.Cancel, stringResource(R.string.action_clear_text))
+                    }
                 }
             },
-            // One line tall, but still multi-line: Enter adds a line break and the text scrolls
-            // vertically. (maxLines = 1 would make Compose treat it as single-line and drop Enter.)
-            modifier = modifier.height(oneLineOutlinedFieldHeight()),
+            // Fixed at two rows tall; longer text scrolls inside the field.
+            modifier = Modifier
+                .weight(1f)
+                .height(rowHeight * 2 + spacing),
         )
-    }
-    val nav = @Composable {
-        Column {
-            IconButton(onClick = onPrevious, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.line_previous))
-            }
-            IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.line_next))
-            }
-        }
-    }
-
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-        if (maxWidth >= 600.dp) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                times()
-                text(Modifier.weight(1f))
-                nav()
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    times()
-                    nav()
-                }
-                text(Modifier.fillMaxWidth())
-            }
-        }
     }
 }
 
 /**
- * Height of a one-line [OutlinedTextField] with a label: one line of body text plus the field's
- * 16dp vertical padding, plus the half label height the outline is pushed down by (the same
- * calculation Material 3 uses). Follows the user's font scale.
+ * An [OutlinedTextField] with a label, but with [contentPadding] in place of the Material
+ * default (16dp on every side), so more fits in the line editor.
+ *
+ * [trailingIcon] goes in Material's trailing slot, which is always at least 48dp wide.
+ * [inlineEnd] sits right after the text instead, inside the padding, taking only its own size.
  */
 @Composable
-private fun oneLineOutlinedFieldHeight(): Dp {
-    val typography = MaterialTheme.typography
-    return with(LocalDensity.current) {
-        val line = typography.bodyLarge.lineHeight.takeIf { it.isSp } ?: 24.sp
-        val label = typography.bodySmall.lineHeight.takeIf { it.isSp } ?: 16.sp
-        maxOf(line.toDp() + 32.dp, OutlinedTextFieldDefaults.MinHeight) + label.toDp() / 2
+private fun CompactOutlinedTextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    inlineEnd: (@Composable () -> Unit)? = null,
+    singleLine: Boolean = false,
+    textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    val colors = OutlinedTextFieldDefaults.colors()
+    val coloredStyle = textStyle.copy(
+        color = if (focused) colors.focusedTextColor else colors.unfocusedTextColor,
+    )
+    val labelHalf = labelHalfHeight()
+    CompositionLocalProvider(LocalTextSelectionColors provides colors.textSelectionColors) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier
+                .semantics(mergeDescendants = true) {}
+                .padding(top = labelHalf),
+            textStyle = coloredStyle,
+            cursorBrush = SolidColor(colors.cursorColor),
+            interactionSource = interactionSource,
+            singleLine = singleLine,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            decorationBox = { innerTextField ->
+                val withEnd: @Composable () -> Unit = if (inlineEnd == null) innerTextField else {
+                    {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { innerTextField() }
+                            inlineEnd()
+                        }
+                    }
+                }
+                OutlinedTextFieldDefaults.DecorationBox(
+                    value = value.text,
+                    innerTextField = withEnd,
+                    enabled = true,
+                    singleLine = singleLine,
+                    visualTransformation = VisualTransformation.None,
+                    interactionSource = interactionSource,
+                    label = label,
+                    trailingIcon = trailingIcon,
+                    colors = colors,
+                    contentPadding = contentPadding,
+                )
+            },
+        )
     }
+}
+
+/** How far a field's outline sits below its top: half the label height, as in OutlinedTextField. */
+@Composable
+private fun labelHalfHeight(): Dp = with(LocalDensity.current) {
+    (MaterialTheme.typography.bodySmall.lineHeight.takeIf { it.isSp } ?: 16.sp).toDp() / 2
+}
+
+private val TimeFieldButtonSize = 32.dp
+private val TimeFieldBottomPadding = 2.dp
+
+/** The time text in a [TimeField]: small monospace digits. */
+@Composable
+private fun timeFieldTextStyle(): TextStyle = MaterialTheme.typography.bodyMedium.copy(
+    fontFamily = FontFamily.Monospace,
+    fontSize = 10.sp,
+    lineHeight = 14.sp,
+)
+
+/**
+ * Height of a [TimeField]: its content (the time text or the playhead button, whichever is
+ * taller) plus the room the label needs above it and a small bottom padding, plus the half
+ * label height the outline is pushed down by. Follows the user's font scale.
+ */
+@Composable
+private fun timeFieldHeight(): Dp {
+    val line = with(LocalDensity.current) {
+        (timeFieldTextStyle().lineHeight.takeIf { it.isSp } ?: 14.sp).toDp()
+    }
+    val labelHalf = labelHalfHeight()
+    return maxOf(line, TimeFieldButtonSize) + labelHalf + TimeFieldBottomPadding + labelHalf
 }
 
 @Composable
@@ -778,29 +873,36 @@ private fun TimeField(
     onCommit: (Long) -> Unit,
     onUseCursor: () -> Unit,
     useCursorLabel: String,
+    modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
-    var text by remember(valueMs) { mutableStateOf(TimeFormat.display(valueMs)) }
+    var tfv by remember(valueMs) { mutableStateOf(TextFieldValue(TimeFormat.display(valueMs))) }
     var focused by remember { mutableStateOf(false) }
     fun commit() {
-        val parsed = TimeFormat.parse(text)
-        if (parsed != null && parsed != valueMs) onCommit(parsed) else text = TimeFormat.display(valueMs)
+        val parsed = TimeFormat.parse(tfv.text)
+        if (parsed != null && parsed != valueMs) onCommit(parsed)
+        else tfv = TextFieldValue(TimeFormat.display(valueMs))
     }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { text = it },
+    CompactOutlinedTextField(
+        value = tfv,
+        onValueChange = { tfv = it },
         label = { Text(label, maxLines = 1) },
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+        textStyle = timeFieldTextStyle(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { commit(); focusManager.clearFocus() }),
-        trailingIcon = {
-            IconButton(onClick = onUseCursor) {
-                Icon(Icons.Filled.MyLocation, useCursorLabel, Modifier.size(20.dp))
+        // The top must leave room for the label on the outline; see timeFieldHeight().
+        contentPadding = PaddingValues(start = 12.dp, end = 4.dp, top = labelHalfHeight(), bottom = TimeFieldBottomPadding),
+        inlineEnd = {
+            // A smaller button than the 48dp Material default, so the field can be smaller.
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+                IconButton(onClick = onUseCursor, modifier = Modifier.size(TimeFieldButtonSize)) {
+                    Icon(Icons.Filled.MyLocation, useCursorLabel, Modifier.size(18.dp))
+                }
             }
         },
-        modifier = Modifier
-            .width(168.dp)
+        modifier = modifier
+            .width(130.dp)
             .onFocusChanged {
                 if (focused && !it.isFocused) commit()
                 focused = it.isFocused

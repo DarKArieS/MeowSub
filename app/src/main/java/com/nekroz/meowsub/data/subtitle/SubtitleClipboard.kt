@@ -16,7 +16,11 @@ class SubtitleClipboard(context: Context) {
 
     /** Copies only the text of [lines] (no numbers or timings), one subtitle per line. */
     fun copyPlainText(lines: List<SubtitleLine>) {
-        clipboard.setPrimaryClip(ClipData.newPlainText("Subtitle text", plainText(lines)))
+        copyText(plainText(lines))
+    }
+
+    fun copyText(text: String) {
+        clipboard.setPrimaryClip(ClipData.newPlainText("Subtitle text", text))
     }
 
     /** Parses the clipboard as SRT; empty when it holds no subtitle entries. */

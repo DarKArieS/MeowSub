@@ -380,18 +380,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (scroll) ensureVisible(line)
     }
 
-    fun selectNext() {
-        val s = _ui.value
-        val next = s.lines.getOrNull(s.selectedIndex + 1)
-        // Like Aegisub's "commit": on the last line, continue by creating a new one.
-        if (next != null) select(next.id) else addLineAfterSelected()
-    }
-
-    fun selectPrevious() {
-        val s = _ui.value
-        s.lines.getOrNull(s.selectedIndex - 1)?.let { select(it.id) }
-    }
-
     /** Sets the text of the file being edited ([EditorUiState.track]). */
     fun updateText(id: Long, text: String) {
         val track = _ui.value.track
@@ -480,17 +468,6 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         ensureVisible(line)
     }
 
-    /** Adds a line right after the selected one (at the playback position when none is selected). */
-    private fun addLineAfterSelected() {
-        val s = _ui.value
-        val sel = s.selected ?: return addLineAtPlayhead()
-        val start = sel.endMs
-        val end = s.lines.freeEndAfter(start, DEFAULT_DURATION_MS, excludeId = sel.id)
-        val line = SubtitleLine(ids.getAndIncrement(), start, end, "")
-        commit(s.lines.toMutableList().apply { add(s.selectedIndex + 1, line) }, line.id)
-        ensureVisible(line)
-    }
-
     fun insertLineBefore() {
         val s = _ui.value
         val sel = s.selected ?: return addLineAtPlayhead()
@@ -554,6 +531,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val lines = targetsForClipboard()
         if (lines.isEmpty()) return
         clipboard.copyPlainText(lines)
+    }
+
+    /** Copies the text shown in the line editor's text field. */
+    fun copyLineText(text: String) {
+        if (text.isNotEmpty()) clipboard.copyText(text)
     }
 
     fun cutSelection() {
