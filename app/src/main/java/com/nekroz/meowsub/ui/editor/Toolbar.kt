@@ -119,7 +119,7 @@ fun ToolbarAction.icon(): ImageVector = when (this) {
 fun ToolbarAction.label(): Int = when (this) {
     ToolbarAction.UNDO -> R.string.action_undo
     ToolbarAction.REDO -> R.string.action_redo
-    ToolbarAction.ADD -> R.string.action_add_after
+    ToolbarAction.ADD -> R.string.action_add_at_playhead
     ToolbarAction.INSERT_BEFORE -> R.string.action_insert_before
     ToolbarAction.DELETE -> R.string.action_delete
     ToolbarAction.COPY -> R.string.action_copy

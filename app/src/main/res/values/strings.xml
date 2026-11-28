@@ -30,7 +30,7 @@
     <string name="editor_new_subtitle">新字幕（尚未儲存）</string>
     <string name="action_undo">復原</string>
     <string name="action_redo">重做</string>
-    <string name="action_add_after">在後面新增字幕</string>
+    <string name="action_add_at_playhead">在播放位置新增字幕</string>
     <string name="action_insert_before">在前面插入字幕</string>
     <string name="action_delete">刪除字幕</string>
     <string name="action_split">在游標處分割字幕</string>

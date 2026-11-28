@@ -265,7 +265,7 @@ private fun editorActions(
     return mapOf(
         a(ToolbarAction.UNDO, ui.canUndo, onClick = vm::undo),
         a(ToolbarAction.REDO, ui.canRedo, onClick = vm::redo),
-        a(ToolbarAction.ADD, ready, onClick = vm::addLineAfter),
+        a(ToolbarAction.ADD, ready, onClick = vm::addLineAtPlayhead),
         a(ToolbarAction.INSERT_BEFORE, ready, onClick = vm::insertLineBefore),
         a(ToolbarAction.DELETE, hasSel, onClick = vm::deleteSelected),
         a(ToolbarAction.COPY, hasSel, onClick = vm::copySelection),

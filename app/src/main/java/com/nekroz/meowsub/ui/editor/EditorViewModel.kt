@@ -384,7 +384,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         val s = _ui.value
         val next = s.lines.getOrNull(s.selectedIndex + 1)
         // Like Aegisub's "commit": on the last line, continue by creating a new one.
-        if (next != null) select(next.id) else addLineAfter()
+        if (next != null) select(next.id) else addLineAfterSelected()
     }
 
     fun selectPrevious() {
@@ -469,21 +469,31 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit { putBoolean(KEY_SNAP, enabled) }
     }
 
-    fun addLineAfter() {
+    /** Adds a line starting at the playback position, placed among the lines by its start time. */
+    fun addLineAtPlayhead() {
         val s = _ui.value
-        val sel = s.selected
-        val start = sel?.endMs ?: currentTimeMs()
-        val end = s.lines.freeEndAfter(start, DEFAULT_DURATION_MS, excludeId = sel?.id)
+        val start = currentTimeMs()
+        val end = s.lines.freeEndAfter(start, DEFAULT_DURATION_MS)
         val line = SubtitleLine(ids.getAndIncrement(), start, end, "")
-        val index = if (sel != null) s.selectedIndex + 1
-        else s.lines.indexOfFirst { it.startMs > start }.let { if (it < 0) s.lines.size else it }
+        val index = s.lines.indexOfFirst { it.startMs > start }.let { if (it < 0) s.lines.size else it }
         commit(s.lines.toMutableList().apply { add(index, line) }, line.id)
+        ensureVisible(line)
+    }
+
+    /** Adds a line right after the selected one (at the playback position when none is selected). */
+    private fun addLineAfterSelected() {
+        val s = _ui.value
+        val sel = s.selected ?: return addLineAtPlayhead()
+        val start = sel.endMs
+        val end = s.lines.freeEndAfter(start, DEFAULT_DURATION_MS, excludeId = sel.id)
+        val line = SubtitleLine(ids.getAndIncrement(), start, end, "")
+        commit(s.lines.toMutableList().apply { add(s.selectedIndex + 1, line) }, line.id)
         ensureVisible(line)
     }
 
     fun insertLineBefore() {
         val s = _ui.value
-        val sel = s.selected ?: return addLineAfter()
+        val sel = s.selected ?: return addLineAtPlayhead()
         val end = sel.startMs
         val start = s.lines.freeStartBefore(end, DEFAULT_DURATION_MS, excludeId = sel.id)
         val line = SubtitleLine(ids.getAndIncrement(), start, end, "")
