@@ -141,82 +141,86 @@ fun EditorScreen(vm: EditorViewModel, snackbar: SnackbarHostState) {
         )
     }
 
-    Scaffold(
-        topBar = {
-            Column {
-                EditorTopBar(
-                    ui = ui,
-                    transcription = transcription,
-                    onBack = requestClose,
-                    onSplit = vm::splitSelected,
-                    vm = vm,
-                )
-                TranscriptionStatus(transcription, onCancel = vm::cancelTranscription)
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        BoxWithConstraints(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .consumeWindowInsets(padding)
-                .imePadding()
-        ) {
-            val density = LocalDensity.current
-            // Stored height (dp); 0 = default split. Clamped to what fits, e.g. while the keyboard is up.
-            var waveHeightDp by rememberSaveable { mutableFloatStateOf(vm.savedWaveformHeightDp) }
-            val minWave = 64.dp
-            val maxWave = (maxHeight - MIN_HEIGHT_BELOW_WAVEFORM).coerceAtLeast(minWave)
-            val shownWave = (if (waveHeightDp > 0f) waveHeightDp.dp else maxHeight * 0.4f).coerceIn(minWave, maxWave)
-            Column(Modifier.fillMaxSize()) {
-                WaveformPanel(vm, ui, Modifier
-                    .fillMaxWidth()
-                    .height(shownWave))
-                ResizeHandle(
-                    onDrag = { deltaPx ->
-                        val base = if (waveHeightDp > 0f) waveHeightDp.dp else shownWave
-                        waveHeightDp = (base + with(density) { deltaPx.toDp() }).coerceIn(minWave, maxWave).value
-                    },
-                    onDragStopped = { vm.saveWaveformHeight(waveHeightDp) },
-                    onReset = {
-                        waveHeightDp = 0f
-                        vm.saveWaveformHeight(0f)
-                    },
-                )
-                PlaybackBar(
-                    vm,
-                    audioReady = ui.audio is AudioStatus.Ready,
-                    track = ui.track.takeIf { ui.bilingual },
-                )
-                HorizontalDivider()
-                LineEditor(
-                    line = ui.selected,
-                    track = ui.track,
-                    bilingual = ui.bilingual,
-                    onStart = vm::setStart,
-                    onEnd = vm::setEnd,
-                    onSetStartAtCursor = vm::setStartAtCursor,
-                    onSetEndAtCursor = vm::setEndAtCursor,
-                    onText = vm::updateText,
-                    onClearText = vm::clearText,
-                    onCopyText = vm::copyLineText,
-                )
-                HorizontalDivider()
-                SubtitleList(
-                    lines = ui.lines,
-                    track = ui.track,
-                    bilingual = ui.bilingual,
-                    selectedId = ui.selectedId,
-                    checkedIds = ui.checkedIds,
-                    loading = ui.loading,
-                    onClick = { if (ui.selectionMode) vm.toggleChecked(it) else vm.onLineClick(it) },
-                    onLongClick = { if (ui.selectionMode) vm.toggleChecked(it) else vm.startSelection(it) },
-                    onDoubleClick = { if (!ui.selectionMode) vm.playSelection() },
-                    modifier = Modifier
+    val textFieldRegions = remember { TextFieldRegions() }
+    CompositionLocalProvider(LocalTextFieldRegions provides textFieldRegions) {
+        Scaffold(
+            modifier = Modifier.dismissKeyboardOnTapOutside(textFieldRegions),
+            topBar = {
+                Column {
+                    EditorTopBar(
+                        ui = ui,
+                        transcription = transcription,
+                        onBack = requestClose,
+                        onSplit = vm::splitSelected,
+                        vm = vm,
+                    )
+                    TranscriptionStatus(transcription, onCancel = vm::cancelTranscription)
+                }
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding)
+                    .imePadding()
+            ) {
+                val density = LocalDensity.current
+                // Stored height (dp); 0 = default split. Clamped to what fits, e.g. while the keyboard is up.
+                var waveHeightDp by rememberSaveable { mutableFloatStateOf(vm.savedWaveformHeightDp) }
+                val minWave = 64.dp
+                val maxWave = (maxHeight - MIN_HEIGHT_BELOW_WAVEFORM).coerceAtLeast(minWave)
+                val shownWave = (if (waveHeightDp > 0f) waveHeightDp.dp else maxHeight * 0.4f).coerceIn(minWave, maxWave)
+                Column(Modifier.fillMaxSize()) {
+                    WaveformPanel(vm, ui, Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                )
+                        .height(shownWave))
+                    ResizeHandle(
+                        onDrag = { deltaPx ->
+                            val base = if (waveHeightDp > 0f) waveHeightDp.dp else shownWave
+                            waveHeightDp = (base + with(density) { deltaPx.toDp() }).coerceIn(minWave, maxWave).value
+                        },
+                        onDragStopped = { vm.saveWaveformHeight(waveHeightDp) },
+                        onReset = {
+                            waveHeightDp = 0f
+                            vm.saveWaveformHeight(0f)
+                        },
+                    )
+                    PlaybackBar(
+                        vm,
+                        audioReady = ui.audio is AudioStatus.Ready,
+                        track = ui.track.takeIf { ui.bilingual },
+                    )
+                    HorizontalDivider()
+                    LineEditor(
+                        line = ui.selected,
+                        track = ui.track,
+                        bilingual = ui.bilingual,
+                        onStart = vm::setStart,
+                        onEnd = vm::setEnd,
+                        onSetStartAtCursor = vm::setStartAtCursor,
+                        onSetEndAtCursor = vm::setEndAtCursor,
+                        onText = vm::updateText,
+                        onClearText = vm::clearText,
+                        onCopyText = vm::copyLineText,
+                    )
+                    HorizontalDivider()
+                    SubtitleList(
+                        lines = ui.lines,
+                        track = ui.track,
+                        bilingual = ui.bilingual,
+                        selectedId = ui.selectedId,
+                        checkedIds = ui.checkedIds,
+                        loading = ui.loading,
+                        onClick = { if (ui.selectionMode) vm.toggleChecked(it) else vm.onLineClick(it) },
+                        onLongClick = { if (ui.selectionMode) vm.toggleChecked(it) else vm.startSelection(it) },
+                        onDoubleClick = { if (!ui.selectionMode) vm.playSelection() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                }
             }
         }
     }
@@ -801,6 +805,7 @@ private fun CompactOutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = modifier
+                .keepsKeyboardOnTap()
                 .semantics(mergeDescendants = true) {}
                 .padding(top = labelHalf),
             textStyle = coloredStyle,
