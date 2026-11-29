@@ -36,7 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.ContentCopy
@@ -52,11 +51,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -94,6 +93,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -670,14 +670,17 @@ private fun PlaybackBar(vm: EditorViewModel, audioReady: Boolean, track: Track?)
             if (track != null) {
                 TrackSwitch(track, vm::setTrack, Modifier.padding(end = 8.dp))
             }
-            FilterChip(
-                selected = snapEnabled,
-                onClick = { vm.setSnapEnabled(!snapEnabled) },
-                label = { Text(stringResource(R.string.snap)) },
-                leadingIcon = if (snapEnabled) {
-                    { Icon(Icons.Filled.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }
-                } else null,
-            )
+            IconToggleButton(
+                checked = snapEnabled,
+                onCheckedChange = vm::setSnapEnabled,
+                // On: the accent color. Off: greyed, so the state reads at a glance.
+                colors = IconButtonDefaults.iconToggleButtonColors(
+                    contentColor = MaterialTheme.colorScheme.outline,
+                    checkedContentColor = MaterialTheme.colorScheme.primary,
+                ),
+            ) {
+                Icon(painterResource(R.drawable.ic_magnet), contentDescription = stringResource(R.string.snap))
+            }
             VerticalDivider(Modifier
                 .padding(horizontal = 8.dp)
                 .size(width = 1.dp, height = 24.dp))
