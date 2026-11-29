@@ -90,6 +90,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val _snapEnabled = MutableStateFlow(prefs.getBoolean(KEY_SNAP, true))
     val snapEnabled: StateFlow<Boolean> = _snapEnabled.asStateFlow()
 
+    /** Double-tapping a line plays just that line (true) or from it onwards (false). */
+    private val _stopAtLineEnd = MutableStateFlow(prefs.getBoolean(KEY_STOP_AT_LINE_END, true))
+    val stopAtLineEnd: StateFlow<Boolean> = _stopAtLineEnd.asStateFlow()
+
     private val _toolbar = MutableStateFlow(ToolbarConfig.decode(prefs.getString(KEY_TOOLBAR, null)))
     /** User-arranged toolbar: order, and which actions sit on the bar vs. in the ⋮ menu. */
     val toolbar: StateFlow<List<ToolbarItem>> = _toolbar.asStateFlow()
@@ -472,6 +476,11 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit { putBoolean(KEY_SNAP, enabled) }
     }
 
+    fun setStopAtLineEnd(enabled: Boolean) {
+        _stopAtLineEnd.value = enabled
+        prefs.edit { putBoolean(KEY_STOP_AT_LINE_END, enabled) }
+    }
+
     /** Adds a line starting at the playback position, placed among the lines by its start time. */
     fun addLineAtPlayhead() {
         val s = _ui.value
@@ -722,9 +731,14 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (_playback.value.playing) play(t, null) else _playback.update { it.copy(cursorMs = t) }
     }
 
-    /** Plays the selected line; when it finishes, the cursor moves to the line's end time. */
+    /**
+     * Plays the selected line; when it finishes, the cursor moves to the line's end time.
+     * With [stopAtLineEnd] off, playback carries on past the line instead.
+     */
     fun playSelection() {
-        _ui.value.selected?.let { play(it.startMs, it.endMs, moveCursorOnEnd = true, lineId = it.id) }
+        val line = _ui.value.selected ?: return
+        if (_stopAtLineEnd.value) play(line.startMs, line.endMs, moveCursorOnEnd = true, lineId = line.id)
+        else play(line.startMs, null, lineId = line.id)
     }
 
     /** Tap on a list row: pauses if that line is the one playing on its own, otherwise selects it. */
@@ -1034,6 +1048,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_AMPLITUDE = "amplitude"
         private const val KEY_VOLUME = "volume"
         private const val KEY_SNAP = "snap"
+        private const val KEY_STOP_AT_LINE_END = "stopAtLineEnd"
         private const val KEY_WAVE_HEIGHT = "waveformHeightDp"
         private const val KEY_TOOLBAR = "toolbar"
         private const val KEY_TRACK = "track"

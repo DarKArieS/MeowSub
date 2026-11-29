@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardTab
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
@@ -87,7 +88,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -643,6 +646,7 @@ private fun PlaybackBar(vm: EditorViewModel, audioReady: Boolean, track: Track?)
     val viewport by vm.viewport.collectAsStateWithLifecycle()
     val volume by vm.volume.collectAsStateWithLifecycle()
     val snapEnabled by vm.snapEnabled.collectAsStateWithLifecycle()
+    val stopAtLineEnd by vm.stopAtLineEnd.collectAsStateWithLifecycle()
     val scroll = rememberScrollState()
     // Wide screens: sliders share the leftover width. Narrow screens: fixed sliders, row scrolls.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -670,17 +674,11 @@ private fun PlaybackBar(vm: EditorViewModel, audioReady: Boolean, track: Track?)
             if (track != null) {
                 TrackSwitch(track, vm::setTrack, Modifier.padding(end = 8.dp))
             }
-            IconToggleButton(
-                checked = snapEnabled,
-                onCheckedChange = vm::setSnapEnabled,
-                // On: the accent color. Off: greyed, so the state reads at a glance.
-                colors = IconButtonDefaults.iconToggleButtonColors(
-                    contentColor = MaterialTheme.colorScheme.outline,
-                    checkedContentColor = MaterialTheme.colorScheme.primary,
-                ),
-            ) {
-                Icon(painterResource(R.drawable.ic_magnet), contentDescription = stringResource(R.string.snap))
-            }
+            SettingToggle(snapEnabled, vm::setSnapEnabled, painterResource(R.drawable.ic_magnet), R.string.snap)
+            SettingToggle(
+                stopAtLineEnd, vm::setStopAtLineEnd,
+                rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardTab), R.string.stop_at_line_end,
+            )
             VerticalDivider(Modifier
                 .padding(horizontal = 8.dp)
                 .size(width = 1.dp, height = 24.dp))
@@ -703,6 +701,21 @@ private fun PlaybackBar(vm: EditorViewModel, audioReady: Boolean, track: Track?)
                 sliderWidth = sliderWidth,
             )
         }
+    }
+}
+
+/** An on/off setting shown as an icon: the accent color when on, greyed when off. */
+@Composable
+private fun SettingToggle(checked: Boolean, onChange: (Boolean) -> Unit, icon: Painter, label: Int) {
+    IconToggleButton(
+        checked = checked,
+        onCheckedChange = onChange,
+        colors = IconButtonDefaults.iconToggleButtonColors(
+            contentColor = MaterialTheme.colorScheme.outline,
+            checkedContentColor = MaterialTheme.colorScheme.primary,
+        ),
+    ) {
+        Icon(icon, contentDescription = stringResource(label))
     }
 }
 
