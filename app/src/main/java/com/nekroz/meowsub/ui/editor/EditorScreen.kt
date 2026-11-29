@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.SettingsVoice
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -140,6 +141,18 @@ fun EditorScreen(vm: EditorViewModel, snackbar: SnackbarHostState) {
             onDismiss = vm::closeTranscribeSettings,
         )
     }
+    val translation by vm.translation.collectAsStateWithLifecycle()
+    val translateSettings by vm.translateSettings.collectAsStateWithLifecycle()
+    val localNetworkAccess = rememberLocalNetworkAccess()
+    val onTranslate = { localNetworkAccess(translateSettings.baseUrl, vm::translate) }
+    if (translation.settingsOpen) {
+        TranslateSettingsDialog(
+            initial = translateSettings,
+            listModels = vm::listTranslateModels,
+            onConfirm = vm::saveTranslateSettings,
+            onDismiss = vm::closeTranslateSettings,
+        )
+    }
 
     val textFieldRegions = remember { TextFieldRegions() }
     CompositionLocalProvider(LocalTextFieldRegions provides textFieldRegions) {
@@ -150,11 +163,14 @@ fun EditorScreen(vm: EditorViewModel, snackbar: SnackbarHostState) {
                     EditorTopBar(
                         ui = ui,
                         transcription = transcription,
+                        translation = translation,
+                        onTranslate = onTranslate,
                         onBack = requestClose,
                         onSplit = vm::splitSelected,
                         vm = vm,
                     )
                     TranscriptionStatus(transcription, onCancel = vm::cancelTranscription)
+                    TranslationStatus(translation, onCancel = vm::cancelTranslation)
                 }
             },
             snackbarHost = { SnackbarHost(snackbar) },
@@ -273,6 +289,8 @@ private fun editedFileLabel(ui: EditorUiState): String {
 private fun editorActions(
     ui: EditorUiState,
     transcription: TranscriptionUi,
+    translation: TranslationUi,
+    onTranslate: () -> Unit,
     vm: EditorViewModel,
     onSplit: () -> Unit,
 ): Map<ToolbarAction, BarAction> {
@@ -294,19 +312,42 @@ private fun editorActions(
         a(ToolbarAction.MERGE, hasSel, onClick = vm::mergeWithNext),
         a(ToolbarAction.SORT, ui.lines.size > 1, onClick = vm::sortByTime),
         a(ToolbarAction.SAVE, ui.dirty && ready, busy = ui.saving, onClick = { vm.save() }),
-        transcribeAction(ui, transcription, vm),
+        transcribeAction(ui, transcription, translation, vm),
+        translateAction(ui, transcription, translation, onTranslate, vm),
         unloadModelAction(transcription, vm),
     )
 }
 
-private fun transcribeAction(ui: EditorUiState, transcription: TranscriptionUi, vm: EditorViewModel) =
+private fun transcribeAction(
+    ui: EditorUiState,
+    transcription: TranscriptionUi,
+    translation: TranslationUi,
+    vm: EditorViewModel,
+) =
     ToolbarAction.TRANSCRIBE to BarAction(
         ToolbarAction.TRANSCRIBE.icon(), ToolbarAction.TRANSCRIBE.label(),
-        enabled = ui.targetLines.isNotEmpty() && ui.audio is AudioStatus.Ready,
+        enabled = ui.targetLines.isNotEmpty() && ui.audio is AudioStatus.Ready && !translation.running,
         busy = transcription.running,
         onBusyClick = vm::cancelTranscription,
         busyLabel = R.string.action_cancel_transcription,
         onClick = vm::transcribe,
+    )
+
+/** [onTranslate] asks for local network access first when needed (see [rememberLocalNetworkAccess]). */
+private fun translateAction(
+    ui: EditorUiState,
+    transcription: TranscriptionUi,
+    translation: TranslationUi,
+    onTranslate: () -> Unit,
+    vm: EditorViewModel,
+) =
+    ToolbarAction.TRANSLATE to BarAction(
+        ToolbarAction.TRANSLATE.icon(), ToolbarAction.TRANSLATE.label(),
+        enabled = ui.targetLines.isNotEmpty() && !ui.loading && !transcription.running,
+        busy = translation.running,
+        onBusyClick = vm::cancelTranslation,
+        busyLabel = R.string.action_cancel_translation,
+        onClick = onTranslate,
     )
 
 private fun unloadModelAction(transcription: TranscriptionUi, vm: EditorViewModel) =
@@ -319,6 +360,7 @@ private fun unloadModelAction(transcription: TranscriptionUi, vm: EditorViewMode
 /** ⋮-menu entries that open settings, shown on both the main and the multi-select bar. */
 private fun settingsEntries(vm: EditorViewModel) = listOf(
     BarAction(Icons.Filled.SettingsVoice, R.string.transcribe_settings, onClick = vm::openTranscribeSettings),
+    BarAction(Icons.Outlined.Translate, R.string.translate_settings, onClick = vm::openTranslateSettings),
 )
 
 /** Strip under the app bar while a model loads or lines are being transcribed. */
@@ -326,6 +368,31 @@ private fun settingsEntries(vm: EditorViewModel) = listOf(
 private fun TranscriptionStatus(transcription: TranscriptionUi, onCancel: () -> Unit) {
     val loading = transcription.loadingModel
     if (loading == null && !transcription.running) return
+    ProgressStrip(
+        text = if (loading != null) stringResource(R.string.transcribe_loading_model, loading)
+        else stringResource(R.string.transcribe_progress, transcription.done + 1, transcription.total),
+        progress = if (loading != null || transcription.total <= 1) null
+        else transcription.done.toFloat() / transcription.total,
+        onCancel = onCancel.takeIf { transcription.running },
+    )
+}
+
+/** Strip under the app bar while lines are being translated. */
+@Composable
+private fun TranslationStatus(translation: TranslationUi, onCancel: () -> Unit) {
+    if (!translation.running) return
+    ProgressStrip(
+        text = stringResource(R.string.translate_progress, translation.done, translation.total),
+        // A whole batch comes back at once: nothing to show until the first one has.
+        progress = if (translation.total <= 1 || translation.done == 0) null
+        else translation.done.toFloat() / translation.total,
+        onCancel = onCancel,
+    )
+}
+
+/** [progress] null = indeterminate; [onCancel] null = no cancel button. */
+@Composable
+private fun ProgressStrip(text: String, progress: Float?, onCancel: (() -> Unit)?) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
         Column(Modifier.fillMaxWidth()) {
             Row(
@@ -335,24 +402,20 @@ private fun TranscriptionStatus(transcription: TranscriptionUi, onCancel: () -> 
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (loading != null) stringResource(R.string.transcribe_loading_model, loading)
-                    else stringResource(R.string.transcribe_progress, transcription.done + 1, transcription.total),
+                    text,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (transcription.running) {
+                if (onCancel != null) {
                     TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
                 }
             }
-            if (loading != null || transcription.total <= 1) {
+            if (progress == null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             } else {
-                LinearProgressIndicator(
-                    progress = { transcription.done.toFloat() / transcription.total },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -363,6 +426,8 @@ private fun TranscriptionStatus(transcription: TranscriptionUi, onCancel: () -> 
 private fun EditorTopBar(
     ui: EditorUiState,
     transcription: TranscriptionUi,
+    translation: TranslationUi,
+    onTranslate: () -> Unit,
     onBack: () -> Unit,
     onSplit: () -> Unit,
     vm: EditorViewModel,
@@ -377,10 +442,10 @@ private fun EditorTopBar(
         )
     }
     if (ui.selectionMode) {
-        SelectionTopBar(ui, transcription, vm, toolbar, onEditToolbar = { editingToolbar = true })
+        SelectionTopBar(ui, transcription, translation, onTranslate, vm, toolbar, onEditToolbar = { editingToolbar = true })
         return
     }
-    val bound = editorActions(ui, transcription, vm, onSplit)
+    val bound = editorActions(ui, transcription, translation, onTranslate, vm, onSplit)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val barWidth = maxWidth - EditorBarReserved
         TopAppBar(
@@ -429,13 +494,16 @@ private fun EditorTopBar(
 private fun SelectionTopBar(
     ui: EditorUiState,
     transcription: TranscriptionUi,
+    translation: TranslationUi,
+    onTranslate: () -> Unit,
     vm: EditorViewModel,
     toolbar: List<ToolbarItem>,
     onEditToolbar: () -> Unit,
 ) {
     fun bind(action: ToolbarAction): BarAction {
         when (action) {
-            ToolbarAction.TRANSCRIBE -> return transcribeAction(ui, transcription, vm).second
+            ToolbarAction.TRANSCRIBE -> return transcribeAction(ui, transcription, translation, vm).second
+            ToolbarAction.TRANSLATE -> return translateAction(ui, transcription, translation, onTranslate, vm).second
             ToolbarAction.UNLOAD_MODEL -> return unloadModelAction(transcription, vm).second
             else -> Unit
         }

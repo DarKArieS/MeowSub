@@ -142,4 +142,37 @@
     <string name="msg_transcribe_failed">轉錄失敗：%1$s</string>
     <string name="msg_model_load_failed">無法載入模型 %1$s</string>
     <string name="msg_model_unloaded">已卸載模型</string>
+
+    <!-- Translation -->
+    <string name="action_translate">翻譯</string>
+    <string name="action_cancel_translation">取消翻譯</string>
+    <string name="translate_settings">翻譯設定</string>
+    <string name="translate_base_url">API 位址</string>
+    <string name="translate_base_url_hint">OpenAI 相容的 API，例如 https://api.openai.com/v1、OpenRouter 的 https://openrouter.ai/api/v1，或 Ollama 的 http://電腦IP:11434/v1。只填伺服器位址時會自動加上 /v1。連到區域網路上的電腦時，會要求「附近的裝置」權限。</string>
+    <string name="translate_api_key">API 金鑰</string>
+    <string name="translate_api_key_hint">本機服務不需要可留空。金鑰只存在這支手機，不會備份；http 位址會以明文傳送。</string>
+    <string name="translate_show_key">顯示金鑰</string>
+    <string name="translate_hide_key">隱藏金鑰</string>
+    <string name="translate_model">模型</string>
+    <string name="translate_model_hint">輸入模型名稱，或按「取得清單」從伺服器提供的模型中選擇。</string>
+    <string name="translate_list_models">取得清單</string>
+    <string name="translate_models_found">找到 %1$d 個模型，點模型欄位選擇</string>
+    <string name="translate_models_none">伺服器沒有列出任何模型</string>
+    <string name="translate_models_failed">無法取得模型清單：%1$s</string>
+    <string name="translate_source">原文語言</string>
+    <string name="translate_target">翻譯成</string>
+    <string name="translate_to_traditional">自動轉成繁體字</string>
+    <string name="translate_to_traditional_hint">把譯文裡的簡體字轉成繁體（OpenCC 詞庫，依詞轉換，如「头发」→「頭髮」）；目標是台灣時一併改用台灣用語，如「软件」→「軟體」。</string>
+    <string name="translate_batch">每次送出：%1$d 句</string>
+    <string name="translate_batch_hint">一次送出多句，模型能參考上下文，也比較快。回傳的句數不對時，該批會自動改成逐句翻譯。</string>
+    <string name="translate_instructions">額外指示（選填）</string>
+    <string name="translate_instructions_hint">加在系統提示詞後面，例如人名與專有名詞的譯法、語氣、用字習慣。</string>
+    <string name="translate_progress">正在翻譯… %1$d / %2$d 句</string>
+    <string name="msg_translate_not_configured">請先在翻譯設定填寫 API 位址、模型與目標語言</string>
+    <string name="msg_translate_nothing">選取的字幕沒有可翻譯的文字</string>
+    <string name="msg_translated">已翻譯 %1$s 句</string>
+    <string name="msg_translate_cancelled">已取消翻譯</string>
+    <string name="msg_translate_failed">翻譯失敗：%1$s</string>
+    <string name="msg_local_network_denied">連不到區域網路上的伺服器：請在系統設定允許 MeowSub 存取「區域網路裝置」</string>
+    <string name="local_network_denied">沒有「附近的裝置」權限，無法連線到區域網路上的伺服器；可在系統設定的應用程式權限中開啟</string>
 </resources>

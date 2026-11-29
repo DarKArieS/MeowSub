@@ -77,6 +77,17 @@ data class TranscriptionUi(
     val loadingModel: String? get() = (model as? WhisperEngine.State.Loading)?.name
 }
 
+/** Progress of a running translation, and whether its settings dialog is shown. */
+data class TranslationUi(
+    /** Lines finished so far; [total] is 0 while no translation runs. */
+    val done: Int = 0,
+    val total: Int = 0,
+    /** The settings dialog is shown (also opened when translating before it is set up). */
+    val settingsOpen: Boolean = false,
+) {
+    val running: Boolean get() = total > 0
+}
+
 /** Visible waveform window: left edge time, horizontal scale and vertical amplitude gain. */
 data class ViewportState(
     val startMs: Double = 0.0,

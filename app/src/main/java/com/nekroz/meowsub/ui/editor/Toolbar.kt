@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Transcribe
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.outlined.Delete
@@ -112,6 +113,7 @@ fun ToolbarAction.icon(): ImageVector = when (this) {
     ToolbarAction.SORT -> Icons.AutoMirrored.Filled.Sort
     ToolbarAction.SAVE -> Icons.Filled.Save
     ToolbarAction.TRANSCRIBE -> Icons.Filled.Transcribe
+    ToolbarAction.TRANSLATE -> Icons.Filled.Translate
     ToolbarAction.UNLOAD_MODEL -> Icons.Filled.Eject
 }
 
@@ -131,6 +133,7 @@ fun ToolbarAction.label(): Int = when (this) {
     ToolbarAction.SORT -> R.string.action_sort
     ToolbarAction.SAVE -> R.string.action_save
     ToolbarAction.TRANSCRIBE -> R.string.action_transcribe
+    ToolbarAction.TRANSLATE -> R.string.action_translate
     ToolbarAction.UNLOAD_MODEL -> R.string.action_unload_model
 }
 

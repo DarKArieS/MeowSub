@@ -36,6 +36,10 @@ import com.nekroz.meowsub.data.transcribe.ModelLoadException
 import com.nekroz.meowsub.data.transcribe.TranscribeSettings
 import com.nekroz.meowsub.data.transcribe.TranscribeSettingsStore
 import com.nekroz.meowsub.data.transcribe.WhisperEngine
+import com.nekroz.meowsub.data.translate.LocalNetwork
+import com.nekroz.meowsub.data.translate.OpenAiTranslator
+import com.nekroz.meowsub.data.translate.TranslateSettings
+import com.nekroz.meowsub.data.translate.TranslateSettingsStore
 import com.nekroz.meowsub.ui.UiMessage
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
@@ -63,6 +67,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("editor", Context.MODE_PRIVATE)
     private val transcribeStore = TranscribeSettingsStore(app)
     private val whisper = WhisperEngine(app)
+    private val translateStore = TranslateSettingsStore(app)
+    private val translator = OpenAiTranslator()
 
     private val _ui = MutableStateFlow(EditorUiState())
     val uiState: StateFlow<EditorUiState> = _ui.asStateFlow()
@@ -98,6 +104,12 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private val _transcription = MutableStateFlow(TranscriptionUi())
     val transcription: StateFlow<TranscriptionUi> = _transcription.asStateFlow()
 
+    private val _translateSettings = MutableStateFlow(translateStore.load())
+    val translateSettings: StateFlow<TranslateSettings> = _translateSettings.asStateFlow()
+
+    private val _translation = MutableStateFlow(TranslationUi())
+    val translation: StateFlow<TranslationUi> = _translation.asStateFlow()
+
     private val _messages = Channel<UiMessage>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
 
@@ -118,6 +130,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var tickerJob: Job? = null
     private var transcribeJob: Job? = null
     private var transcribeRun = 0
+    private var translateJob: Job? = null
+    private var translateRun = 0
 
     init {
         viewModelScope.launch {
@@ -284,6 +298,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun closeInternal() {
         abandonTranscription()
+        abandonTranslation()
         loadJobs.forEach { it.cancel() }
         loadJobs.clear()
         stopPlayback()
@@ -823,7 +838,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
      * keep their text.
      */
     fun transcribe() {
-        if (transcribeJob?.isActive == true) return
+        // One run at a time: interleaved edits would split each run into many undo steps.
+        if (transcribeJob?.isActive == true || translateJob?.isActive == true) return
         val s = _ui.value
         val targets = s.targetLines.sortedBy { it.startMs }
         if (targets.isEmpty()) return
@@ -901,6 +917,91 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             whisper.unload()
             message(R.string.msg_model_unloaded)
         }
+    }
+
+    // endregion
+
+    // region Translation
+
+    fun openTranslateSettings() = _translation.update { it.copy(settingsOpen = true) }
+
+    fun closeTranslateSettings() = _translation.update { it.copy(settingsOpen = false) }
+
+    fun saveTranslateSettings(settings: TranslateSettings) {
+        translateStore.save(settings)
+        _translateSettings.value = translateStore.load() // as stored, i.e. trimmed
+        closeTranslateSettings()
+    }
+
+    /** Model ids offered by the server in [settings] (possibly not saved yet), for the settings dialog. */
+    suspend fun listTranslateModels(settings: TranslateSettings): List<String> = translator.listModels(settings)
+
+    /**
+     * Translates the ticked lines, or else the active one. With an original, its text is
+     * translated into the translation, whichever file is being edited; otherwise the only file's
+     * text is replaced by its translation. Lines without text are skipped. A run is one undo step.
+     */
+    fun translate() {
+        if (translateJob?.isActive == true || transcribeJob?.isActive == true) return
+        val s = _ui.value
+        if (s.targetLines.isEmpty()) return
+        val source = if (s.bilingual) Track.ORIGINAL else Track.TRANSLATION
+        val targets = s.targetLines.sortedBy { it.startMs }.filter { it.textOf(source).isNotBlank() }
+        if (targets.isEmpty()) return message(R.string.msg_translate_nothing)
+        val settings = _translateSettings.value
+        if (!settings.isConfigured) {
+            message(R.string.msg_translate_not_configured)
+            openTranslateSettings()
+            return
+        }
+        val run = ++translateRun
+        val key = "translate:$run"
+        history.breakCoalescing()
+        _translation.update { it.copy(done = 0, total = targets.size) }
+        translateJob = viewModelScope.launch {
+            try {
+                var done = 0
+                for (batch in targets.chunked(settings.batchSize)) {
+                    val texts = translator.translate(batch.map { it.textOf(source) }, settings)
+                    setTranslatedTexts(batch.map { it.id }.zip(texts).toMap(), key)
+                    done += batch.size
+                    _translation.update { it.copy(done = done) }
+                }
+                if (targets.size > 1) message(R.string.msg_translated, targets.size.toString())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (LocalNetwork.isBlocked(getApplication(), settings.baseUrl)) message(R.string.msg_local_network_denied)
+                else message(R.string.msg_translate_failed, e.message ?: e.javaClass.simpleName)
+            } finally {
+                if (run == translateRun) clearTranslateProgress()
+            }
+        }
+    }
+
+    private fun clearTranslateProgress() = _translation.update { it.copy(done = 0, total = 0) }
+
+    /** Writes translations into the translation track; empty results leave a line as it was. */
+    private fun setTranslatedTexts(texts: Map<Long, String>, coalesceKey: String) {
+        val lines = _ui.value.lines
+        val updated = lines.map { line ->
+            val text = texts[line.id]?.takeIf { it.isNotEmpty() } ?: return@map line
+            line.withText(Track.TRANSLATION, text)
+        }
+        if (updated != lines) commit(updated, coalesceKey = coalesceKey)
+    }
+
+    fun cancelTranslation() {
+        if (abandonTranslation()) message(R.string.msg_translate_cancelled)
+    }
+
+    /** Cancels a running translation; its request is aborted. False if none was running. */
+    private fun abandonTranslation(): Boolean {
+        if (translateJob?.isActive != true) return false
+        translateJob?.cancel()
+        translateRun++
+        clearTranslateProgress()
+        return true
     }
 
     // endregion

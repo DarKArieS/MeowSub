@@ -151,12 +151,12 @@ fun TranscribeSettingsDialog(
 private const val PADDING_STEP = 50
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun IntSlider(label: String, hint: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+internal fun IntSlider(label: String, hint: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
     Column {
         Text(label)
         Slider(

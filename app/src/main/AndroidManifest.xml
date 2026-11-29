@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Translation through an OpenAI-compatible API chosen by the user. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17: needed to reach a self-hosted server on the LAN; asked for when one is set up. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -10,7 +15,9 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MeowSub">
+        android:theme="@style/Theme.MeowSub"
+        android:usesCleartextTraffic="true">
+        <!-- Cleartext: self-hosted translation servers on the LAN (Ollama, LM Studio…) usually speak plain http. -->
         <!-- FastRPC client for the Hexagon NPU (Snapdragon only; whisper.cpp falls back to the CPU without it). -->
         <uses-native-library
             android:name="libcdsprpc.so"
