@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -192,10 +193,17 @@ fun EditorScreen(vm: EditorViewModel, snackbar: SnackbarHostState) {
                 val maxWave = (maxHeight - MIN_HEIGHT_BELOW_WAVEFORM).coerceAtLeast(minWave)
                 val shownWave = (if (waveHeightDp > 0f) waveHeightDp.dp else maxHeight * 0.4f).coerceIn(minWave, maxWave)
                 Column(Modifier.fillMaxSize()) {
-                    WaveformPanel(vm, ui, Modifier
-                        .fillMaxWidth()
-                        .height(shownWave))
+                    if (ui.video == VideoStatus.None) {
+                        WaveformPanel(vm, ui, Modifier
+                            .fillMaxWidth()
+                            .height(shownWave))
+                    } else {
+                        WaveformWithVideo(vm, ui, Modifier
+                            .fillMaxWidth()
+                            .height(shownWave))
+                    }
                     ResizeHandle(
+                        description = stringResource(R.string.waveform_resize),
                         onDrag = { deltaPx ->
                             val base = if (waveHeightDp > 0f) waveHeightDp.dp else shownWave
                             waveHeightDp = (base + with(density) { deltaPx.toDp() }).coerceIn(minWave, maxWave).value
@@ -621,8 +629,56 @@ private fun WaveformPanel(vm: EditorViewModel, ui: EditorUiState, modifier: Modi
     }
 }
 
+/**
+ * The waveform with the video to its right. The divider between them is dragged to set the
+ * video's width; by default (and after a double-tap on it) the video fills the panel's height.
+ */
+@Composable
+private fun WaveformWithVideo(vm: EditorViewModel, ui: EditorUiState, modifier: Modifier) {
+    val density = LocalDensity.current
+    // Stored width (dp); 0 = fit the video's aspect ratio to the panel height.
+    var videoWidthDp by rememberSaveable { mutableFloatStateOf(vm.savedVideoWidthDp) }
+    BoxWithConstraints(modifier) {
+        val aspect = (ui.video as? VideoStatus.Ready)?.aspectRatio ?: (16f / 9f)
+        val minVideo = 64.dp
+        val maxVideo = (maxWidth - MIN_WAVEFORM_WIDTH).coerceAtLeast(minVideo)
+        val fitted = minOf(maxHeight * aspect, maxWidth * 0.5f)
+        val shownVideo = (if (videoWidthDp > 0f) videoWidthDp.dp else fitted).coerceIn(minVideo, maxVideo)
+        Row(Modifier.fillMaxSize()) {
+            WaveformPanel(vm, ui, Modifier
+                .weight(1f)
+                .fillMaxHeight())
+            ResizeHandle(
+                description = stringResource(R.string.video_resize),
+                orientation = Orientation.Horizontal,
+                // Dragging right narrows the video.
+                onDrag = { deltaPx ->
+                    val base = if (videoWidthDp > 0f) videoWidthDp.dp.coerceIn(minVideo, maxVideo) else shownVideo
+                    videoWidthDp = (base - with(density) { deltaPx.toDp() }).coerceIn(minVideo, maxVideo).value
+                },
+                onDragStopped = { vm.saveVideoWidth(videoWidthDp) },
+                onReset = {
+                    videoWidthDp = 0f
+                    vm.saveVideoWidth(0f)
+                },
+            )
+            VideoPanel(
+                status = ui.video,
+                onSurface = vm::setVideoSurface,
+                onTap = vm::togglePlay,
+                modifier = Modifier
+                    .width(shownVideo)
+                    .fillMaxHeight(),
+            )
+        }
+    }
+}
+
 /** Room kept below the waveform for the playback bar, line editor and some of the list. */
 private val MIN_HEIGHT_BELOW_WAVEFORM = 220.dp
+
+/** Room kept for the waveform (and the divider) beside the video. */
+private val MIN_WAVEFORM_WIDTH = 160.dp
 
 @Composable
 private fun StatusChip(text: String, modifier: Modifier, error: Boolean = false) {

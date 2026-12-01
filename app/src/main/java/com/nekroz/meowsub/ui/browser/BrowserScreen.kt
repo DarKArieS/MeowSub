@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -186,12 +187,22 @@ private fun FolderContent(
                 headlineContent = { Text(pair.baseName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 supportingContent = {
                     Column {
-                        Text(
-                            pair.audio?.let { stringResource(R.string.browser_audio_label, it.name) }
-                                ?: stringResource(R.string.browser_no_audio),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        pair.video?.let { video ->
+                            Text(
+                                stringResource(R.string.browser_video_label, video.name),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        // Without an audio file the waveform comes from the video's sound.
+                        if (pair.audio != null || pair.video == null) {
+                            Text(
+                                pair.audio?.let { stringResource(R.string.browser_audio_label, it.name) }
+                                    ?: stringResource(R.string.browser_no_audio),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         val subtitleLabel = if (pair.original != null) R.string.browser_translation_label else R.string.browser_subtitle_label
                         Text(
                             pair.subtitle?.let { stringResource(subtitleLabel, it.name) }
@@ -210,7 +221,14 @@ private fun FolderContent(
                     }
                 },
                 leadingContent = {
-                    Icon(if (pair.audio != null) Icons.Outlined.AudioFile else Icons.Outlined.Subtitles, null)
+                    Icon(
+                        when {
+                            pair.video != null -> Icons.Outlined.Movie
+                            pair.audio != null -> Icons.Outlined.AudioFile
+                            else -> Icons.Outlined.Subtitles
+                        },
+                        null,
+                    )
                 },
             )
             HorizontalDivider()

@@ -26,14 +26,15 @@ data class DocEntry(
 }
 
 /**
- * An audio file and/or SRT file sharing the same base name. [original] is the same-named SRT in
- * the `rawSRT` subfolder, if any: the original that [subtitle] translates.
+ * An audio, video and/or SRT file sharing the same base name. [original] is the same-named SRT
+ * in the `rawSRT` subfolder, if any: the original that [subtitle] translates.
  */
 data class MediaPair(
     val baseName: String,
     val audio: DocEntry?,
     val subtitle: DocEntry?,
     val original: DocEntry? = null,
+    val video: DocEntry? = null,
 )
 
 data class FolderListing(val directories: List<DocEntry>, val pairs: List<MediaPair>)
@@ -85,20 +86,26 @@ class FolderRepository(context: Context) {
         val entries = children(treeUri, documentId)
         val dirs = entries.filter { it.isDirectory }.sortedBy { it.name.lowercase() }
         val files = entries.filter { !it.isDirectory }
-        val audioByBase = files.filter { isAudio(it) }
-            .groupBy { it.baseName.lowercase() }
-            .mapValues { (_, list) -> list.minBy { AUDIO_EXTENSIONS.indexOf(it.extension).let { i -> if (i < 0) 99 else i } } }
+        val audioByBase = preferredByBase(files, AUDIO_EXTENSIONS)
+        val videoByBase = preferredByBase(files, VIDEO_EXTENSIONS)
         val subtitleByBase = srtByBase(files)
         val originalByBase = dirs.firstOrNull { it.name.equals(ORIGINALS_FOLDER, ignoreCase = true) }
             ?.let { raw -> runCatching { srtByBase(children(treeUri, raw.documentId)) }.getOrNull() }
             .orEmpty()
-        val pairs = (audioByBase.keys + subtitleByBase.keys).map { key ->
+        val pairs = (audioByBase.keys + videoByBase.keys + subtitleByBase.keys).map { key ->
             val audio = audioByBase[key]
+            val video = videoByBase[key]
             val sub = subtitleByBase[key]
-            MediaPair((sub ?: audio)!!.baseName, audio, sub, originalByBase[key])
+            MediaPair((sub ?: audio ?: video)!!.baseName, audio, sub, originalByBase[key], video)
         }.sortedBy { it.baseName.lowercase() }
         FolderListing(dirs, pairs)
     }
+
+    /** Files with one of [extensions], by lower-cased base name; the earliest extension wins. */
+    private fun preferredByBase(files: List<DocEntry>, extensions: List<String>): Map<String, DocEntry> =
+        files.filter { it.extension in extensions }
+            .groupBy { it.baseName.lowercase() }
+            .mapValues { (_, list) -> list.minBy { extensions.indexOf(it.extension) } }
 
     private fun srtByBase(files: List<DocEntry>): Map<String, DocEntry> =
         files.filter { !it.isDirectory && it.extension == "srt" }
@@ -156,8 +163,6 @@ class FolderRepository(context: Context) {
         prefs.edit { putString(KEY_FOLDERS, arr.toString()) }
     }
 
-    private fun isAudio(e: DocEntry): Boolean = e.extension in AUDIO_EXTENSIONS
-
     companion object {
         private const val KEY_FOLDERS = "folders"
 
@@ -166,5 +171,8 @@ class FolderRepository(context: Context) {
 
         /** Ordered by preference when several audio files share a base name. */
         val AUDIO_EXTENSIONS = listOf("wav", "flac", "m4a", "mp3", "aac", "ogg", "oga", "opus", "amr", "mka")
+
+        /** Video containers the platform player opens, ordered by preference likewise. */
+        val VIDEO_EXTENSIONS = listOf("mp4", "m4v", "mkv", "webm", "mov", "3gp", "ts")
     }
 }

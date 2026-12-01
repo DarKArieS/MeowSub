@@ -16,9 +16,10 @@
     <string name="browser_add_folder">加入資料夾</string>
     <string name="browser_remove_folder">移除資料夾</string>
     <string name="browser_empty_title">還沒有資料夾</string>
-    <string name="browser_empty_body">加入一個存放音訊與 SRT 字幕的資料夾，同檔名的音訊和字幕會自動配對。</string>
-    <string name="browser_folder_empty">這個資料夾裡沒有音訊或 SRT 檔</string>
+    <string name="browser_empty_body">加入一個存放音訊／影片與 SRT 字幕的資料夾，同檔名的檔案會自動配對。</string>
+    <string name="browser_folder_empty">這個資料夾裡沒有音訊、影片或 SRT 檔</string>
     <string name="browser_audio_label">音訊：%1$s</string>
+    <string name="browser_video_label">影片：%1$s</string>
     <string name="browser_subtitle_label">字幕：%1$s</string>
     <string name="browser_translation_label">譯文：%1$s</string>
     <string name="browser_original_label">原文：rawSRT/%1$s</string>
@@ -57,6 +58,7 @@
     <string name="waveform_previous">上一句</string>
     <string name="waveform_next">下一句</string>
     <string name="waveform_resize">拖動調整波形高度，點兩下恢復預設</string>
+    <string name="video_resize">拖動調整影片寬度，點兩下恢復預設</string>
 
     <!-- Line editor -->
     <string name="field_start">起點</string>
@@ -73,6 +75,10 @@
     <string name="audio_loading">正在解碼音訊… %1$s</string>
     <string name="audio_none">沒有音訊檔</string>
     <string name="audio_failed">音訊無法載入：%1$s</string>
+
+    <!-- Video -->
+    <string name="video_failed">影片無法播放：%1$s</string>
+    <string name="video_preview">影片預覽，點一下播放／暫停</string>
 
     <!-- Unsaved dialog -->
     <string name="unsaved_title">尚未儲存</string>

@@ -8,8 +8,9 @@ import com.nekroz.meowsub.data.subtitle.Track
 import com.nekroz.meowsub.data.transcribe.WhisperEngine
 
 /**
- * What to open: an audio file and/or SRT that share [baseName] inside a folder, plus the
- * original from `rawSRT/` that [subtitle] translates, if there is one.
+ * What to open: an audio file, video file and/or SRT that share [baseName] inside a folder, plus
+ * the original from `rawSRT/` that [subtitle] translates, if there is one. Without an audio
+ * file, the waveform and playback come from the video's sound.
  */
 data class EditorRequest(
     val treeUri: Uri,
@@ -18,13 +19,27 @@ data class EditorRequest(
     val audio: DocEntry?,
     val subtitle: DocEntry?,
     val original: DocEntry? = null,
-)
+    val video: DocEntry? = null,
+) {
+    /** The file the waveform and playback are decoded from. */
+    val sound: DocEntry? get() = audio ?: video
+}
 
 sealed interface AudioStatus {
     data object None : AudioStatus
     data class Loading(val progress: Float) : AudioStatus
     data class Ready(val peaks: WaveformPeaks, val durationMs: Long) : AudioStatus
     data class Failed(val reason: String) : AudioStatus
+}
+
+sealed interface VideoStatus {
+    data object None : VideoStatus
+    data object Loading : VideoStatus
+    /** Picture size in pixels, as displayed (rotation applied). */
+    data class Ready(val width: Int, val height: Int) : VideoStatus {
+        val aspectRatio: Float get() = width.toFloat() / height
+    }
+    data class Failed(val reason: String) : VideoStatus
 }
 
 data class EditorUiState(
@@ -49,6 +64,7 @@ data class EditorUiState(
     val canRedo: Boolean = false,
     val saving: Boolean = false,
     val audio: AudioStatus = AudioStatus.None,
+    val video: VideoStatus = VideoStatus.None,
 ) {
     val selectedIndex: Int get() = lines.indexOfFirst { it.id == selectedId }
     val selected: SubtitleLine? get() = lines.getOrNull(selectedIndex)

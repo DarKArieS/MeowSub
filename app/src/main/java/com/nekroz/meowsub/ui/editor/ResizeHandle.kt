@@ -6,38 +6,46 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.nekroz.meowsub.R
 
 /**
- * Thin divider under the waveform: drag up/down to resize it, double-tap to restore the default
- * height. Compose's minimum touch target still lets a finger grab it a little outside the strip,
- * where no neighbouring control is hit.
+ * Thin divider between two panels: drag across it to resize them, double-tap to restore the
+ * default. [Orientation.Vertical] is a horizontal strip dragged up/down (under the waveform);
+ * [Orientation.Horizontal] a vertical strip dragged left/right (beside the video). Compose's
+ * minimum touch target still lets a finger grab it a little outside the strip, where no
+ * neighbouring control is hit.
  */
 @Composable
-fun ResizeHandle(onDrag: (Float) -> Unit, onDragStopped: () -> Unit, onReset: () -> Unit) {
+fun ResizeHandle(
+    description: String,
+    onDrag: (Float) -> Unit,
+    onDragStopped: () -> Unit,
+    onReset: () -> Unit,
+    orientation: Orientation = Orientation.Vertical,
+    modifier: Modifier = Modifier,
+) {
     val cs = MaterialTheme.colorScheme
-    val description = stringResource(R.string.waveform_resize)
+    val vertical = orientation == Orientation.Vertical
     Box(
-        Modifier
-            .fillMaxWidth()
-            .height(8.dp)
+        modifier
+            .then(if (vertical) Modifier.fillMaxWidth().height(8.dp) else Modifier.fillMaxHeight().width(8.dp))
             .background(cs.surfaceContainer)
             .draggable(
                 state = rememberDraggableState(onDrag),
-                orientation = Orientation.Vertical,
+                orientation = orientation,
                 onDragStopped = { onDragStopped() },
             )
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { onReset() }) }
@@ -46,7 +54,7 @@ fun ResizeHandle(onDrag: (Float) -> Unit, onDragStopped: () -> Unit, onReset: ()
     ) {
         Box(
             Modifier
-                .size(width = 32.dp, height = 3.dp)
+                .then(if (vertical) Modifier.size(width = 32.dp, height = 3.dp) else Modifier.size(width = 3.dp, height = 32.dp))
                 .background(cs.onSurfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(1.5.dp))
         )
     }

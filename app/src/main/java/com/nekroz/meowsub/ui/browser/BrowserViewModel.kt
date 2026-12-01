@@ -115,7 +115,7 @@ class BrowserViewModel(app: Application) : AndroidViewModel(app) {
 
     fun requestFor(pair: MediaPair): EditorRequest? {
         val cur = _ui.value.current ?: return null
-        return EditorRequest(cur.treeUri, cur.documentId, pair.baseName, pair.audio, pair.subtitle, pair.original)
+        return EditorRequest(cur.treeUri, cur.documentId, pair.baseName, pair.audio, pair.subtitle, pair.original, pair.video)
     }
 
     private fun navigate(path: List<PathNode>) {

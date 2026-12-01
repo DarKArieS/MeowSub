@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.view.Surface
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
@@ -40,6 +41,7 @@ import com.nekroz.meowsub.data.translate.LocalNetwork
 import com.nekroz.meowsub.data.translate.OpenAiTranslator
 import com.nekroz.meowsub.data.translate.TranslateSettings
 import com.nekroz.meowsub.data.translate.TranslateSettingsStore
+import com.nekroz.meowsub.data.video.VideoPlayer
 import com.nekroz.meowsub.ui.UiMessage
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
@@ -130,6 +132,9 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     private var viewportWidthPx = 1
     private var audio: LoadedAudio? = null
     private var player: PcmPlayer? = null
+    private var video: VideoPlayer? = null
+    /** The video panel's surface, kept to hand to the player of the next file opened. */
+    private var videoSurface: Surface? = null
     private val loadJobs = mutableListOf<Job>()
     private var tickerJob: Job? = null
     private var transcribeJob: Job? = null
@@ -140,6 +145,10 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             whisper.state.collect { model -> _transcription.update { it.copy(model = model) } }
+        }
+        viewModelScope.launch {
+            // The video follows the audio while playing, and shows the cursor's frame otherwise.
+            _playback.collect { p -> video?.sync(p.playing, if (p.playing) p.positionMs else p.cursorMs) }
         }
         reopenLastFile()
     }
@@ -161,7 +170,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
             originalName = req.original?.name,
             track = if (req.original != null) savedTrack() else Track.TRANSLATION,
             loading = req.subtitle != null || req.original != null,
-            audio = if (req.audio != null) AudioStatus.Loading(0f) else AudioStatus.None,
+            audio = if (req.sound != null) AudioStatus.Loading(0f) else AudioStatus.None,
+            video = if (req.video != null) VideoStatus.Loading else VideoStatus.None,
         )
         _viewport.update { it.copy(startMs = 0.0) }
         _playback.value = PlaybackState()
@@ -169,7 +179,32 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         if (req.subtitle != null || req.original != null) {
             loadJobs += viewModelScope.launch { loadSubtitles(req) }
         }
-        req.audio?.let { a -> loadJobs += viewModelScope.launch { loadAudio(a) } }
+        req.sound?.let { a -> loadJobs += viewModelScope.launch { loadAudio(a) } }
+        req.video?.let { openVideo(it) }
+    }
+
+    private fun openVideo(entry: DocEntry) {
+        lateinit var player: VideoPlayer
+        // Callbacks come later on the main thread; those of a player since replaced are ignored.
+        player = VideoPlayer(
+            getApplication(), entry.uri,
+            onSize = { w, h -> if (video === player) _ui.update { it.copy(video = VideoStatus.Ready(w, h)) } },
+            onError = { reason ->
+                if (video === player) {
+                    video = null
+                    _ui.update { it.copy(video = VideoStatus.Failed(reason)) }
+                }
+            },
+        )
+        video = player
+        player.setSurface(videoSurface)
+        _playback.value.let { player.sync(it.playing, if (it.playing) it.positionMs else it.cursorMs) }
+    }
+
+    /** The video panel's surface appeared (or went away, with null). */
+    fun setVideoSurface(surface: Surface?) {
+        videoSurface = surface
+        video?.setSurface(surface)
     }
 
     private suspend fun readLines(entry: DocEntry): List<SubtitleLine> {
@@ -274,7 +309,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
                 null
             }
             if (pair == null) close() // moved, renamed or deleted since
-            else open(EditorRequest(tree, parent, pair.baseName, pair.audio, pair.subtitle, pair.original))
+            else open(EditorRequest(tree, parent, pair.baseName, pair.audio, pair.subtitle, pair.original, pair.video))
         }
     }
 
@@ -308,6 +343,8 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         stopPlayback()
         player?.release()
         player = null
+        video?.release()
+        video = null
         audio = null
         history.clear()
         request = null
@@ -753,17 +790,16 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Stops playback and leaves the cursor where it stopped. */
-    private fun pause() {
-        val position = _playback.value.positionMs
-        stopPlayback()
-        _playback.update { it.copy(cursorMs = position) }
-    }
+    private fun pause() = halt(cursorMs = _playback.value.positionMs)
 
-    fun stopPlayback() {
+    fun stopPlayback() = halt(cursorMs = null)
+
+    /** Stops playback, moving the cursor to [cursorMs] in the same update (so the video seeks once). */
+    private fun halt(cursorMs: Long?) {
         tickerJob?.cancel()
         tickerJob = null
         player?.stop()
-        _playback.update { it.copy(playing = false, lineId = null) }
+        _playback.update { it.copy(playing = false, lineId = null, cursorMs = cursorMs ?: it.cursorMs) }
     }
 
     /**
@@ -817,6 +853,13 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveWaveformHeight(dp: Float) {
         prefs.edit { putFloat(KEY_WAVE_HEIGHT, dp) }
+    }
+
+    /** Saved video panel width in dp; 0 means "not set", i.e. fit the video to the panel height. */
+    val savedVideoWidthDp: Float get() = prefs.getFloat(KEY_VIDEO_WIDTH, 0f)
+
+    fun saveVideoWidth(dp: Float) {
+        prefs.edit { putFloat(KEY_VIDEO_WIDTH, dp) }
     }
 
     // endregion
@@ -1050,6 +1093,7 @@ class EditorViewModel(app: Application) : AndroidViewModel(app) {
         private const val KEY_SNAP = "snap"
         private const val KEY_STOP_AT_LINE_END = "stopAtLineEnd"
         private const val KEY_WAVE_HEIGHT = "waveformHeightDp"
+        private const val KEY_VIDEO_WIDTH = "videoWidthDp"
         private const val KEY_TOOLBAR = "toolbar"
         private const val KEY_TRACK = "track"
         private const val KEY_LAST_TREE = "lastTree"
